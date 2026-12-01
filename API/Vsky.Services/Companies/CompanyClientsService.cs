@@ -4,6 +4,7 @@ using System.Linq;
 using System.Linq.Dynamic.Core;
 using System.Text;
 using System.Threading.Tasks;
+using MailKit.Search;
 using Microsoft.EntityFrameworkCore;
 using Vsky.Core;
 using Vsky.Data;
@@ -330,6 +331,19 @@ namespace Vsky.Services.Companies
                     (m.Company.EmailAddress.Contains(SearchText.ToLower()) || m.Person.PrimaryEmailAddress.Contains(SearchText.ToLower())) ||
                     (m.Company.PhoneNumber.Contains(SearchText.ToLower()) || m.Person.PrimaryPhoneNumber.Contains(SearchText.ToLower())) ||
                     (m.Company.Employee.Person.FirstName.Contains(SearchText.ToLower()) || m.Company.Employee.Person.LastName.Contains(SearchText.ToLower())) ||
+                    (m.AssignedTo != null &&
+                        m.AssignedTo.Person != null &&
+                                    (
+                            (m.AssignedTo.Person.FirstName ?? "").ToLower().Contains(SearchText.ToLower()) ||
+                            (m.AssignedTo.Person.LastName ?? "").ToLower().Contains(SearchText.ToLower()) ||
+                            (
+                                ((m.AssignedTo.Person.FirstName ?? "") + " " +
+                                    (m.AssignedTo.Person.LastName ?? ""))
+                                    .ToLower()
+                                .Contains(SearchText.ToLower())
+                            )
+                        )
+                    ) ||
                     (m.Company.Name.Contains(SearchText.ToLower()) || m.Company.Name.Contains(SearchText.ToLower())) ||
                     m.AssignedDate.Value.Date == parsedDate.Date
                 );

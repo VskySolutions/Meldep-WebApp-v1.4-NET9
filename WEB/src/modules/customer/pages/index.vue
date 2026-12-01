@@ -463,7 +463,22 @@ const columns = ref([
   { name: "emailAddress", label: "Email", field: "emailAddress", align: "left", sortable: true, default: true },
   { name: "phoneNumber", label: "Phone No", field: "phoneNumber", align: "left", sortable: true, default: true },
   { name: "customerType", label: "Customer Type", field: "CustomerType", align: "left", sortable: true, default: true },
-  { name: "assignedToId", label: "Customer Advocate", field: "assignedToId", align: "left", sortable: true, default: true },
+  {
+    name: "assignedToId",
+    label: "Customer Advocate",
+    field: "assignedToId",
+    align: "left",
+    sortable: true,
+    default: true,
+    sort: (a, b) => {
+      const nameA = getNameFromId(a).trim();
+      const nameB = getNameFromId(b).trim();
+
+      return nameA.localeCompare(nameB, undefined, {
+        sensitivity: "base"
+      });
+    }
+  },
   { name: "assignedDate", label: "Advocate Assigned Date", field: "assignedDate", align: "center", sortable: true, default: true },
   { name: "createdBy", label: "Created By", field: "createdBy", align: "left", sortable: true, default: false },
   { name: "createdOnUtc", label: "Created On", field: "createdOnUtc", align: "left", sortable: true, default: false },
@@ -484,11 +499,14 @@ const siteId = computed(() => authStore.user?.siteId);
 // DataTable:- List -> Custom functions & Calculate Column Totals
 // ----------------------------------------------------------------------------------------------------------------
 
-function getNameFromId (value) {
-  if (value) {
-    const found = activeEmployeesDropdown.list.value.find(item => item.value === value);
-    return found?.text || "";
-  }
+function getNameFromId(value) {
+  if (!value) return "";
+
+  const found = activeEmployeesDropdown.list.value.find(
+    item => item.value === value
+  );
+
+  return String(found?.text ?? "");
 }
 
 function getDropdownTypeByModuleName (moduleName) {
@@ -675,15 +693,31 @@ const refreshCustomerNameDropdown = () => {
 
 const sortColumn = (col) => {
   if (!col.sortable) return;
+
   if (pagination.value.sortBy === col.name) {
-    // Same column → toggle direction
     pagination.value.descending = !pagination.value.descending;
+  } else {
+    pagination.value.sortBy = col.name;
+    pagination.value.descending = false;
   }
-  else {
-    // New column → ascending
-      pagination.value.sortBy = col.name;
-      pagination.value.descending = false;
+
+  pagination.value.page = 1;
+
+  if (col.name === "assignedToId") {
+    rows.value = [...rows.value].sort((a, b) => {
+      const nameA = getNameFromId(a.assignedToId).trim();
+      const nameB = getNameFromId(b.assignedToId).trim();
+
+      const result = nameA.localeCompare(nameB, undefined, {
+        sensitivity: "base"
+      });
+
+      return pagination.value.descending ? -result : result;
+    });
+
+    return;
   }
+
   refreshCustomerList();
 };
 

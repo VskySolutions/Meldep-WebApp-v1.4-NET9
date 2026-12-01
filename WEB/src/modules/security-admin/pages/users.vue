@@ -14,7 +14,20 @@
       >
         <template #prepend><q-icon name="o_search" /></template>
       </q-input>
-      <q-btn outline no-caps color="primary" icon="o_manage_accounts" label="Create or edit users" to="/user-management" />
+      <q-btn
+        outline
+        no-caps
+        color="primary"
+        icon="o_manage_accounts"
+        label="Create or edit users"
+        :to="{
+          path: '/user-management',
+          state: {
+            siteId: siteId,
+            siteName: siteName
+          }
+        }"
+      />
     </div>
     <q-table
       v-model:pagination="pagination"
@@ -92,7 +105,7 @@ const authStore = useAuthStore();
 const user = authStore.user;
 
 // The site chosen on the Sites list, or null for the active site.
-const { siteId, navigate } = useSecuritySite();
+const { siteId, siteName, navigate } = useSecuritySite();
 const navigateTo = (path, query = {}) => navigate({ path, query });
 
 const columns = [

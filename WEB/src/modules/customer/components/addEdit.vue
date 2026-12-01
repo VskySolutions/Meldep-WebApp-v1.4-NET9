@@ -17,7 +17,7 @@
                   <formSingleSelectDropdown
                     v-model="model.customerTypeId"
                     label="Customer Type"
-                    :readonly="readonlyCustomer!= '' ? '' : 'readonlyCustomer'"
+                    :readonly="!!props.id"
                     :options="customerTypesDropdownSingleSelect.list.value"
                     :filter="customerTypesDropdownSingleSelect.filter"
                     :error="v$.customerTypeId.$error"
@@ -62,7 +62,7 @@
                         v-model="model.companyId"
                         :options="companyNameDropdownSingleSelect.list.value"
                         :filter="companyNameDropdownSingleSelect.filter"
-                        :readonly="readonlyCustomer!= '' ? '' : 'readonlyCustomer'"
+                        :readonly="!!props.id"
                         :error="v$.companyId.$error"
                         :error-message="v$.companyId.$errors[0]?.$message"
                       >
@@ -268,7 +268,7 @@
                     <formSingleSelectDropdown
                       v-model="model.personId"
                       label="Person Name"
-                      :readonly="readonlyCustomer!= '' ? '' : 'readonlyCustomer'"
+                      :readonly="!!props.id"
                       :options="personNameDropdownSingleSelect.list.value"
                       :filter="personNameDropdownSingleSelect.filter"
                       :error="v$.personId.$error"
@@ -764,19 +764,32 @@ const deleteContactRow = (index) => {
 };
 
 // save customer data
-async function onSubmit () {
+async function onSubmit() {
+  // Prevent duplicate submissions
+  if (processing.value) return;
+
+  processing.value = true;
+
   try {
     let filteredV$ = v$;
     let isValid = true;
+
     const nonDeletedRows = rows.value.filter(row => !row.deleted);
-    rowValidations.value = nonDeletedRows.map((row) =>
-      useVuelidate(editingRowRules, row, { $lazy: true, $autoDirty: true })
+
+    rowValidations.value = nonDeletedRows.map(row =>
+      useVuelidate(editingRowRules, row, {
+        $lazy: true,
+        $autoDirty: true
+      })
     );
+
     // Validate each row
     for (const [index, validation] of rowValidations.value.entries()) {
       if (validation?.value) {
         await validation.value.$touch();
+
         const isRowValid = await validation.value.$validate();
+
         if (!isRowValid) {
           isValid = false;
         }
@@ -786,7 +799,11 @@ async function onSubmit () {
       }
     }
 
-    if (selectedCustomerType.value === "business" || selectedCustomerType.value === "joint family") {
+    // Select validation fields
+    if (
+      selectedCustomerType.value === "business" ||
+      selectedCustomerType.value === "joint family"
+    ) {
       filteredV$ = {
         assignedDate: v$.value.assignedDate,
         companyId: v$.value.companyId,
@@ -799,7 +816,8 @@ async function onSubmit () {
         assignedDate: v$.value.assignedDate
       };
     }
-    // Validate only the selectedCustomerType fields
+
+    // Validate selected customer fields
     for (const key in filteredV$) {
       if (!(await filteredV$[key].$validate())) {
         isValid = false;
@@ -809,34 +827,41 @@ async function onSubmit () {
     if (!isValid) {
       return;
     }
-    if (selectedCustomerType.value === "business" || selectedCustomerType.value === "joint family") {
+
+    // Prepare customer data
+    if (
+      selectedCustomerType.value === "business" ||
+      selectedCustomerType.value === "joint family"
+    ) {
       if (!model.value.company) {
         model.value.company = {};
       }
+
       model.value.company.companyContacts = rows.value;
-      customerService.saveCustomer(customerId, model.value).then(resp => {
-        notifySuccess({ message: "Customer saved successfully." });
-        $emit("ok");
-        $emit("hide");
-      });
-      // Person
     } else if (selectedCustomerType.value === "individual") {
-      processing.value = true;
       model.value.isCustomer = true;
-      customerService.saveCustomer(customerId, model.value).then(resp => {
-        notifySuccess({ message: "Customer saved successfully." });
-        $emit("ok");
-        $emit("hide");
-      });
     }
+
+    // Save customer and wait for API response
+    await customerService.saveCustomer(customerId, model.value);
+
+    notifySuccess({
+      message: "Customer saved successfully."
+    });
+
+    $emit("ok");
+    $emit("hide");
+
   } catch (error) {
     console.error("Error in submitting the customer:", error);
-    notifyError({ message: "An error occurred while saving the customer." });
+
+    notifyError({
+      message: "An error occurred while saving the customer."
+    });
+
   } finally {
-    processing.value = true;
-    setTimeout(() => {
-      processing.value = false;
-    }, 1500);
+    // Remove loader only after validation/API completes
+    processing.value = false;
   }
 }
 

@@ -23,7 +23,9 @@
                 <q-tab-panel name="1_tab">
                   <fieldset>
                     <legend>Basic Info</legend>
-                    <div class="absolute-top-right q-mr-xl q-mt-md" style="line-height: 1.2em;"><q-icon v-if="readonlyEmployee" name="fa-regular fa-pen-to-square" size="md" class="cursor-pointer" @click="onEdit(model.personId)" /></div>
+                    <div class="absolute-top-right q-mr-xl q-mt-md" style="line-height: 1.2em;">
+                      <q-icon v-if="readonlyEmployee" name="fa-regular fa-pen-to-square" size="md" class="cursor-pointer" @click="onEdit(model.personId)" />
+                    </div>
                     <div class="row q-col-gutter-x-md q-mb-md">
                       <div class="col-12 col-md-4">
                         <formSingleSelectDropdown
@@ -31,7 +33,7 @@
                           label="Person Name"
                           :options="personNameDropdownSingleSelect.list.value"
                           :filter="personNameDropdownSingleSelect.filter"
-                          :readonly="readonlyEmployee!= '' ? '' : 'readonlyEmployee'"
+                          :readonly="!!props.id"
                           :error="v$.personId.$error"
                           :error-message="v$.personId.$errors[0]?.$message"
                         >
