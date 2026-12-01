@@ -42,7 +42,7 @@ namespace Vsky.Services.Analytics
         {
             new ShiftWindow("Shift 1", new TimeSpan(11, 0, 0), new TimeSpan(20, 0, 0), endsNextDay: false),
             new ShiftWindow("Shift 2", new TimeSpan(14, 0, 0), new TimeSpan(23, 0, 0), endsNextDay: false),
-            new ShiftWindow("Shift 3", new TimeSpan(18, 0, 0), new TimeSpan(3, 0, 0), endsNextDay: true)
+            new ShiftWindow("Shift 3", new TimeSpan(19, 0, 0), new TimeSpan(4, 0, 0), endsNextDay: true)
         };
 
         /// <summary>Leave statuses that do NOT cover a day. Everything else (Applied, Sent to Approver, Approved) does.</summary>
@@ -132,7 +132,7 @@ namespace Vsky.Services.Analytics
             return logged > 0 ? RegisterCellState.Partial : RegisterCellState.Pending;
         }
 
-        /// <summary>"00:00 next day", "07:00 next day", "20:00 same day"...</summary>
+        /// <summary>"00:00 next day", "08:00 next day", "20:00 same day"...</summary>
         public static string DescribeCutoff(ShiftWindow shift)
         {
             var anchor = new DateTime(2000, 1, 3);

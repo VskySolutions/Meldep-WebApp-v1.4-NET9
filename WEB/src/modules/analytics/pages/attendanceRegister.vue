@@ -224,7 +224,10 @@ import {
   DEFAULT_EXCLUDED_EMPLOYMENT_TYPES,
   employmentTypeExcluded,
   employmentTypeOptions,
-  employmentExclusionChanged
+  employmentExclusionChanged,
+  employeeExcluded,
+  excludedEmployeeNames,
+  excludeEmployeeOptions
 } from "modules/analytics/utils/registerStates";
 import {
   MAX_RANGE_DAYS,
@@ -256,7 +259,6 @@ const EXTRA_SELECTS = [
   {
     key: "movements",
     label: "Movement",
-    placeholder: "All entries",
     info: "Keeps the employees who have at least one Movement Register entry of the chosen types within the period."
   }
 ];
@@ -335,7 +337,7 @@ watch(collapsed, (value) => prefs.set("topCollapsed", value));
 
 // ---- search, filters, quick tiles ---------------------------------------------------------------------
 // Filters persist per user and site like the other lists; a first visit starts clean on This Week.
-const BLANK_FILTERS = { departments: [], teamLeads: [], teamMembers: [], shifts: [], excludeTypes: [...DEFAULT_EXCLUDED_EMPLOYMENT_TYPES], states: [], movements: [], hideHolidays: false };
+const BLANK_FILTERS = { departments: [], teamLeads: [], teamMembers: [], shifts: [], excludeTypes: [...DEFAULT_EXCLUDED_EMPLOYMENT_TYPES], excludeEmployees: [], states: [], movements: [], hideHolidays: false };
 const savedFilters = prefs.get("filters", null);
 const stringList = (value) => (Array.isArray(value) ? value.filter((x) => typeof x === "string") : []);
 
@@ -347,6 +349,8 @@ const filters = ref({
   shifts: stringList(savedFilters?.shifts),
   // Contract staff are left out until the reader removes the exclusion; a saved choice (even an empty one) wins.
   excludeTypes: Array.isArray(savedFilters?.excludeTypes) ? stringList(savedFilters.excludeTypes) : [...DEFAULT_EXCLUDED_EMPLOYMENT_TYPES],
+  // Employee ids the reader chose to leave out of the register.
+  excludeEmployees: stringList(savedFilters?.excludeEmployees),
   states: stringList(savedFilters?.states),
   movements: stringList(savedFilters?.movements),
   hideHolidays: !!savedFilters?.hideHolidays
@@ -356,6 +360,15 @@ const quick = ref(prefs.get("quick", null) || null);
 watch(filters, (value) => prefs.set("filters", value), { deep: true });
 watch(search, (value) => prefs.set("search", value));
 watch(quick, (value) => prefs.set("quick", value));
+
+// Names of the excluded employees, remembered so their chips read right before the register has loaded and
+// in a period that does not list them.
+const savedExcludedNames = prefs.get("excludedEmployeeNames", null);
+const excludedNames = ref(savedExcludedNames && typeof savedExcludedNames === "object" ? savedExcludedNames : {});
+watch([rows, () => filters.value.excludeEmployees], ([list, ids]) => {
+  excludedNames.value = excludedEmployeeNames(list, ids, excludedNames.value);
+  prefs.set("excludedEmployeeNames", excludedNames.value);
+});
 
 const normalize = (text) => String(text || "").toLowerCase();
 
@@ -385,6 +398,7 @@ const baseRows = computed(() => {
     if (f.teamMembers.length && !f.teamMembers.includes(row.employeeId)) return false;
     if (f.shifts.length && !f.shifts.includes(row.shiftAssigned ? row.shift : NONE)) return false;
     if (employmentTypeExcluded(row, f.excludeTypes)) return false;
+    if (employeeExcluded(row, f.excludeEmployees)) return false;
     if (f.states.length && !f.states.some((s) => rowHas(row, s))) return false;
     if (f.movements.length && !f.movements.some((m) => rowHas(row, m))) return false;
     return true;
@@ -485,7 +499,8 @@ const filterOptions = computed(() => {
     { label: `Not assigned (judged as ${rules.value?.defaultShift || "default"})`, value: NONE }
   ];
   const employmentTypes = employmentTypeOptions(rows.value, filters.value.excludeTypes);
-  return { departments, teamLeads, teamMembers, shifts, employmentTypes, states: ATTENDANCE_DAY_FILTERS, movements: ATTENDANCE_MOVEMENT_FILTERS };
+  const excludeEmployees = excludeEmployeeOptions(rows.value, filters.value.excludeEmployees, excludedNames.value);
+  return { departments, teamLeads, teamMembers, shifts, employmentTypes, excludeEmployees, states: ATTENDANCE_DAY_FILTERS, movements: ATTENDANCE_MOVEMENT_FILTERS };
 });
 
 // Team Members only shows once a lead is chosen; a change of leads drops members no longer under them.
@@ -504,7 +519,7 @@ watch(() => filters.value.teamLeads, (leads) => {
 const activeFilterCount = computed(() => {
   const f = filters.value;
   return f.departments.length + f.teamLeads.length + f.teamMembers.length + f.shifts.length + f.states.length + (employmentExclusionChanged(f.excludeTypes) ? 1 : 0) + f.movements.length
-    + (f.hideHolidays ? 1 : 0) + (search.value.trim() ? 1 : 0) + (quick.value ? 1 : 0);
+    + (f.excludeEmployees.length ? 1 : 0) + (f.hideHolidays ? 1 : 0) + (search.value.trim() ? 1 : 0) + (quick.value ? 1 : 0);
 });
 
 function clearFilters () {

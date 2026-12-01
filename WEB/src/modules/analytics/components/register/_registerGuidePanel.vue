@@ -137,7 +137,7 @@
       <h3>6. Tiles, filters and search</h3>
       <ul>
         <li>The <b>tiles</b> count employee-days in the period for the employees currently listed. Click a tile to keep only the employees it counts (for example everyone with a pending day); click it again to release. <b>No shift</b> lists the employees whose record has no shift.</li>
-        <li><b>Filters</b> sit under the title bar: Department, Team Lead and Team Members from the org structure, Shift, Exclude employment type and Day state, plus a switch to hide the Sunday and holiday columns. <b>Exclude employment type</b> leaves out employees by the type on their latest employment type record; “On Contract” is left out until you remove it there. Team Members appears once a team lead is picked and lists their people and the leads themselves; “No team lead (NA)” keeps employees with no lead. A Clear button appears when any filter is active.</li>
+        <li><b>Filters</b> sit under the title bar: Department, Team Lead and Team Members from the org structure, Shift, Exclude employment type, Exclude employees and Day state, plus a switch to hide the Sunday and holiday columns. <b>Exclude employment type</b> leaves out employees by the type on their latest employment type record; “On Contract” is left out until you remove it there. <b>Exclude employees</b> leaves out the employees you pick by name, from the grid, the tiles and the export; the choice is remembered like the other filters until you remove them or clear the filters. Team Members appears once a team lead is picked and lists their people and the leads themselves; “No team lead (NA)” keeps employees with no lead. A Clear button appears when any filter is active.</li>
         <li><b>Search</b> matches the employee's name, code or department.</li>
         <li><b>Density</b>: Hours (the default) shows the logged hours in each cell; Compact shows only the icon, which suits a whole month. Auto picks by the length of the period.</li>
       </ul>
@@ -161,7 +161,7 @@
         <dt>Why is a Saturday H for some weeks and a working day for others?</dt>
         <dd>Saturdays follow the site's leave schedule. Only the Saturdays listed there are off.</dd>
         <dt>The employee works nights; why does today still say Due at 2 AM?</dt>
-        <dd>A Shift 3 day ends at 03:00 the next morning and gets {{ graceText }} of grace after that, so its cutoff is {{ shift3Cutoff }}. Until then the day is due, not pending.</dd>
+        <dd>A Shift 3 day ends at {{ shift3End }} the next morning and gets {{ graceText }} of grace after that, so its cutoff is {{ shift3Cutoff }}. Until then the day is due, not pending.</dd>
         <dt>Why does an employee show “—” under Shift?</dt>
         <dd>The designation record has no shift. The register judges them as {{ defaultShift }} until a shift is set on the employee record.</dd>
         <dt>A leave was applied but not approved yet. Does the day count?</dt>
@@ -247,7 +247,9 @@ const graceText = computed(() => {
 });
 
 const defaultCutoff = computed(() => shifts.value.find((s) => s.name === defaultShift.value)?.cutoff || "");
-const shift3Cutoff = computed(() => shifts.value.find((s) => /3/.test(s.name))?.cutoff || "07:00 the next day");
+const shift3 = computed(() => shifts.value.find((s) => /3/.test(s.name)));
+const shift3End = computed(() => shift3.value?.end || "04:00");
+const shift3Cutoff = computed(() => shift3.value?.cutoff || "08:00 next day");
 
 function jump (id) {
   document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });

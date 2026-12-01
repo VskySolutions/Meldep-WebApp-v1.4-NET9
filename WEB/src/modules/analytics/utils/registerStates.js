@@ -1348,3 +1348,37 @@ export function employmentExclusionChanged (excluded) {
   return a !== DEFAULT_EXCLUDED_EMPLOYMENT_TYPES.map(typeKey).sort().join("|");
 }
 // #endregion Employment type
+
+// #region Excluded employees (both registers)
+// The reader can leave named employees out of a register ("Exclude employees"). The filter holds their ids;
+// their names are remembered beside it, so a chip reads right before the register has loaded and in a period
+// that does not list the employee.
+export const employeeLabel = (row) => (row.employeeCode ? `${row.fullName} (${row.employeeCode})` : row.fullName);
+
+// True when the reader chose to leave this employee out.
+export function employeeExcluded (row, excluded) {
+  return !!excluded?.length && excluded.includes(row.employeeId);
+}
+
+// { id: name } of the excluded employees: from the loaded rows, else as remembered.
+export function excludedEmployeeNames (rows, excluded = [], remembered = {}) {
+  const byId = new Map(rows.map((r) => [r.employeeId, r]));
+  const names = {};
+  for (const id of excluded) {
+    const name = byId.has(id) ? employeeLabel(byId.get(id)) : remembered?.[id];
+    if (name) names[id] = name;
+  }
+  return names;
+}
+
+// The choices: the loaded employees, plus any excluded one the period does not list.
+export function excludeEmployeeOptions (rows, excluded = [], names = {}) {
+  const listed = new Set(rows.map((r) => r.employeeId));
+  return [
+    ...rows.map((r) => ({ label: employeeLabel(r), value: r.employeeId })),
+    ...excluded
+      .filter((id) => !listed.has(id))
+      .map((id) => ({ label: names?.[id] || "Employee not in this period", value: id }))
+  ];
+}
+// #endregion Excluded employees
