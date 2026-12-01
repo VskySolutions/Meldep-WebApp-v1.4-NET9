@@ -608,8 +608,29 @@
                       </q-td>
 
                       <!-- Assigned To -->
-                      <q-td style="width: 10%;">
-                        {{ activityProps.row.assignedTo.person.fullName || " " }}
+                      <q-td style="width: 5%;">
+                        <!-- {{ activityProps.row.assignedTo.person.fullName || " " }} -->
+                        <div
+                          class="flex item-center justify-end"
+                          :class="activityProps.row.assignedTo?.person?.firstName ? 'TaskActivity' : ''"
+                        >
+                         <div v-if="activityProps.row.assignedTo?.person?.fullName !== '' && activityProps.row.assignedTo?.person?.fullName !== ' '">
+                          <span
+                            class="Person"
+                            :style="{ background: activityProps.row.assignedTo.person.bgColor, color: activityProps.row.assignedTo.person.color }"
+                          >
+                            {{ (activityProps.row.assignedTo?.person?.firstName?.[0] || '') + (activityProps.row.assignedTo?.person?.lastName?.[0] || '') }}
+                          </span>
+                          <q-tooltip v-if="activityProps.row.assignedTo?.person">
+                            <div>
+                              <q-icon name="o_person" color="white" size="xs" class="q-mr-xs" />
+                              <span>
+                                {{ activityProps.row.assignedTo?.person?.firstName }} {{ activityProps.row.assignedTo?.person?.lastName }}
+                              </span>
+                            </div>
+                          </q-tooltip>
+                        </div>
+                        </div>
                       </q-td>
 
                       <!-- Activity Status -->

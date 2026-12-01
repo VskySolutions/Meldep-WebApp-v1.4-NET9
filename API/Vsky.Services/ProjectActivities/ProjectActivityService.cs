@@ -531,6 +531,8 @@ namespace Vsky.Services.ProjectActivities
                     {
                         FirstName = x.AssignedTo.Person.FirstName,
                         LastName = x.AssignedTo.Person.LastName,
+                        Color = x.AssignedTo.Person.Color,
+                        BgColor = x.AssignedTo.Person.BgColor,
                         FullName = x.AssignedTo.Person.FirstName + " " + x.AssignedTo.Person.LastName,
                     }
                 },
