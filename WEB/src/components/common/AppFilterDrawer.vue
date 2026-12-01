@@ -54,7 +54,11 @@ const props = defineProps({
   title: { type: String, default: "Filters" },
   // [{ key, label }] for each active filter; drives the chips.
   chips: { type: Array, default: () => [] },
-  showChips: { type: Boolean, default: true }
+  showChips: { type: Boolean, default: true },
+  // The narrowest the drawer may be dragged, and the width it opens at (never under the minimum). A list
+  // whose filters sit label-left / control-right asks for more room than the compact default.
+  minWidth: { type: Number, default: 300 },
+  defaultWidth: { type: Number, default: 380 }
 });
 
 const emit = defineEmits(["update:modelValue", "remove", "clear"]);
@@ -64,12 +68,17 @@ const open = computed({
   set: (val) => emit("update:modelValue", val)
 });
 
-// Compact by default; drag the left edge to widen. A phone gets almost the whole screen.
+// Compact by default; drag the left edge to widen. A phone gets almost the whole screen. The minimum is
+// honoured wherever the screen can hold it: a window too narrow for it gives the drawer 92% instead.
 const { width, startResize, resetWidth } = useDrawerResize({
   storageKey: "appFilterDrawerWidth",
-  getDefault: () => 380,
-  getMin: () => 300,
-  getMax: () => Math.round(viewportWidth() * (viewportWidth() < 600 ? 0.92 : 0.6))
+  getDefault: () => Math.max(props.defaultWidth, props.minWidth),
+  getMin: () => props.minWidth,
+  getMax: () => {
+    const screen = viewportWidth();
+    const most = Math.round(screen * 0.92);
+    return Math.max(Math.round(screen * (screen < 600 ? 0.92 : 0.6)), Math.min(props.minWidth, most));
+  }
 });
 </script>
 
