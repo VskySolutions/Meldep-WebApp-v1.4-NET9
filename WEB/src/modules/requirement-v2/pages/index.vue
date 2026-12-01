@@ -1114,7 +1114,6 @@ onMounted(() => {
    the title included; a pinned row on the same pale amber. */
 .req-page :deep(.app-data-table tbody td) {
   color: var(--q-dark);
-  font-size: 13px;
   font-weight: 400;
 }
 .req-page :deep(.rtc2__title) {
@@ -1125,7 +1124,6 @@ onMounted(() => {
 .req-page :deep(.rtc2__number) {
   color: inherit;
   font-weight: 400;
-  font-size: 13px;
 }
 .req-page :deep(.app-data-table tbody tr.app-data-table__row--pinned td) {
   background: #fff8e1;
@@ -1133,7 +1131,6 @@ onMounted(() => {
 /* The type of the old requirement list: column headings at 14px medium, everything in the rows at 13px
    regular. The cells' own components (due date, badges, names) give up their bolder or smaller type. */
 .req-page :deep(.app-data-table thead tr th) {
-  font-size: 14px;
   font-weight: 500;
 }
 .req-page :deep(.app-data-table tbody td .rdc),
@@ -1142,7 +1139,6 @@ onMounted(() => {
 .req-page :deep(.app-data-table tbody td .app-option-badge),
 .req-page :deep(.app-data-table tbody td .abs__badge),
 .req-page :deep(.app-data-table tbody td .rtc__chip) {
-  font-size: 13px;
   font-weight: 400;
 }
 .req-page :deep(.rtc2__title:hover),
