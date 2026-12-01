@@ -25,6 +25,15 @@ function mapUser(resp) {
   };
 }
 
+function clearAuthStorage() {
+  LocalStorage.remove("token");
+  LocalStorage.remove("user");
+
+  // Remove other authentication-specific keys if present.
+  LocalStorage.remove("sessionId");
+  LocalStorage.remove("lastUserActivity");
+}
+
 export const useAuthStore = defineStore("auth", {
 
   state: () => ({
@@ -41,7 +50,7 @@ export const useAuthStore = defineStore("auth", {
       try {
         const resp = await authService.login(model);
         if (resp.token) {
-          LocalStorage.clear();
+          // LocalStorage.clear();
           const token = resp.token;
           const user = mapUser(resp);
 
@@ -50,6 +59,7 @@ export const useAuthStore = defineStore("auth", {
 
           LocalStorage.set("token", token);
           LocalStorage.set("user", user);
+          http.defaults.headers.common.Authorization = `Bearer ${token}`;
           pinUser(user);
 
           return resp;
@@ -69,7 +79,8 @@ export const useAuthStore = defineStore("auth", {
         }
 
         if (resp.token) {
-          LocalStorage.clear();
+          // LocalStorage.clear();
+          clearAuthStorage();
 
           const token = resp.token;
           const user = mapUser(resp);
@@ -133,7 +144,8 @@ export const useAuthStore = defineStore("auth", {
     },
 
     logout() {
-      LocalStorage.clear();
+      // LocalStorage.clear();
+      clearAuthStorage();
       this.token = null;
       this.user = null;
       pinUser(null);
@@ -161,6 +173,7 @@ export const useAuthStore = defineStore("auth", {
     setToken (token) {
       LocalStorage.set("token", token);
       this.token = token;
+      http.defaults.headers.common.Authorization = `Bearer ${token}`;
     },
 
     async getUserByToken (token) {

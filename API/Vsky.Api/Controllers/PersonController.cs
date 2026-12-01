@@ -112,11 +112,12 @@ namespace Vsky.Api.Controllers
         // Description: This endpoint retrieves the details of a specific person based on its unique identifier (ID). 
         [HttpGet("dropdown/list")]
         [SiteMember]
-        public async Task<IActionResult> GetAllPersonListForDropdown(string siteId)
+        public async Task<IActionResult> GetAllPersonListForDropdown([FromQuery] string? siteId = null)
         {
-            var LoggedUserId = User.GetLoggedInUserId<string>();
-            var SiteId = siteId == "undefined" ? _globalVariable.SiteId : siteId;
-            var list = await _personService.GetAllPersonListForDropdown(SiteId);
+            var effectiveSiteId = !string.IsNullOrWhiteSpace(siteId) && siteId != "undefined"
+                ? siteId
+                : _globalVariable.SiteId;
+            var list = await _personService.GetAllPersonListForDropdown(effectiveSiteId);
             var model = _mapper.Map<List<PersonModel>>(list);
             return Ok(model);
         }

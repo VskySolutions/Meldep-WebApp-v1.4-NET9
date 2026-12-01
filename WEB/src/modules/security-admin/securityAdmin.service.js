@@ -2,30 +2,34 @@ import { http } from "boot/axios";
 
 const data = response => response.data;
 
+// Every call takes an optional siteId (the last argument). With none, the API uses the active site.
+const site = siteId => (siteId ? { params: { siteId } } : {});
+
 export default {
-  getOverview: () => http.get("/security-admin/overview").then(data),
+  getOverview: (siteId = null) => http.get("/security-admin/overview", site(siteId)).then(data),
 
-  getUsers: params => http.get("/security-admin/users", { params }).then(data),
-  getUserSites: userId => http.get(`/security-admin/users/${userId}/sites`).then(data),
-  getUserRoles: userId => http.get(`/security-admin/users/${userId}/roles`).then(data),
-  setUserRoles: (userId, siteRoleIds) => http.put(`/security-admin/users/${userId}/roles`, { siteRoleIds }).then(data),
+  getUsers: ({ siteId = null, ...params } = {}) =>
+    http.get("/security-admin/users", { params: { ...params, ...(siteId ? { siteId } : {}) } }).then(data),
+  getUserSites: (userId, siteId = null) => http.get(`/security-admin/users/${userId}/sites`, site(siteId)).then(data),
+  getUserRoles: (userId, siteId = null) => http.get(`/security-admin/users/${userId}/roles`, site(siteId)).then(data),
+  setUserRoles: (userId, siteRoleIds, siteId = null) => http.put(`/security-admin/users/${userId}/roles`, { siteRoleIds }, site(siteId)).then(data),
 
-  getRoles: () => http.get("/security-admin/roles").then(data),
+  getRoles: (siteId = null) => http.get("/security-admin/roles", site(siteId)).then(data),
 
-  getGroups: () => http.get("/security-admin/groups").then(data),
-  createGroup: model => http.post("/security-admin/groups", model).then(data),
-  updateGroup: (id, model) => http.put(`/security-admin/groups/${id}`, model).then(data),
-  deleteGroup: id => http.delete(`/security-admin/groups/${id}`).then(data),
-  getGroupMembers: id => http.get(`/security-admin/groups/${id}/members`).then(data),
-  addGroupMembers: (id, userIds) => http.post(`/security-admin/groups/${id}/members`, { userIds }).then(data),
-  removeGroupMember: (id, userId) => http.delete(`/security-admin/groups/${id}/members/${userId}`).then(data),
+  getGroups: (siteId = null) => http.get("/security-admin/groups", site(siteId)).then(data),
+  createGroup: (model, siteId = null) => http.post("/security-admin/groups", model, site(siteId)).then(data),
+  updateGroup: (id, model, siteId = null) => http.put(`/security-admin/groups/${id}`, model, site(siteId)).then(data),
+  deleteGroup: (id, siteId = null) => http.delete(`/security-admin/groups/${id}`, site(siteId)).then(data),
+  getGroupMembers: (id, siteId = null) => http.get(`/security-admin/groups/${id}/members`, site(siteId)).then(data),
+  addGroupMembers: (id, userIds, siteId = null) => http.post(`/security-admin/groups/${id}/members`, { userIds }, site(siteId)).then(data),
+  removeGroupMember: (id, userId, siteId = null) => http.delete(`/security-admin/groups/${id}/members/${userId}`, site(siteId)).then(data),
 
-  getGroupPermissions: id => http.get(`/security-admin/groups/${id}/permissions`).then(data),
-  setGroupPermission: (id, model) => http.put(`/security-admin/groups/${id}/permissions`, model).then(data),
-  getUserPermissions: id => http.get(`/security-admin/users/${id}/permissions`).then(data),
-  setUserPermission: (id, model) => http.put(`/security-admin/users/${id}/permissions`, model).then(data),
+  getGroupPermissions: (id, siteId = null) => http.get(`/security-admin/groups/${id}/permissions`, site(siteId)).then(data),
+  setGroupPermission: (id, model, siteId = null) => http.put(`/security-admin/groups/${id}/permissions`, model, site(siteId)).then(data),
+  getUserPermissions: (userId, siteId = null) => http.get(`/security-admin/users/${userId}/permissions`, site(siteId)).then(data),
+  setUserPermission: (userId, model, siteId = null) => http.put(`/security-admin/users/${userId}/permissions`, model, site(siteId)).then(data),
 
-  getEffective: userId => http.get(`/security-admin/effective/${userId}`).then(data),
+  getEffective: (userId, siteId = null) => http.get(`/security-admin/effective/${userId}`, site(siteId)).then(data),
 
   getAudit: params => http.get("/security-admin/audit", { params }).then(data)
 };

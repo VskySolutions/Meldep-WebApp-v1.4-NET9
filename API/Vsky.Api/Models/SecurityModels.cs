@@ -10,6 +10,7 @@ namespace Vsky.Api.Models
 
     public record SecurityGroupModel
     {
+        public string? SiteId { get; set; }
         public string Name { get; set; }
         public string Description { get; set; }
         public bool? Active { get; set; }
@@ -23,6 +24,7 @@ namespace Vsky.Api.Models
     public record MenuPermissionModel
     {
         public string SiteModuleMenuId { get; set; }
+        public string? SiteId { get; set; }
         public bool ShowInMenu { get; set; }
         public byte ViewAccess { get; set; }
         public byte ManageAccess { get; set; }

@@ -44,7 +44,8 @@ namespace Vsky.Services.Authorization
                 var viewExplicitlyDenied = IsExplicitlyDenied(list, g => g.View);
                 var manage = Resolve(list, g => g.Manage, manageConflict) && !viewExplicitlyDenied;
                 var view = !viewExplicitlyDenied && (Resolve(list, g => g.View, viewConflict) || manage);
-                var show = view && list.Any(g => g.Show);
+                //var show = view && list.Any(g => g.Show);
+                var show = list.Any(g => g.Show);
 
                 menus[linkGrants.Key] = new MenuAccess(linkGrants.Key, show, view, manage);
             }

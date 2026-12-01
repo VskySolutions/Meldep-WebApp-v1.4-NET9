@@ -64,12 +64,14 @@
 import { computed, onMounted, reactive, ref } from "vue";
 import securityShell from "../components/securityShell.vue";
 import securityAdminService, { formatUtc } from "../securityAdmin.service";
+import useSecuritySite from "../utils/useSecuritySite";
 import securityAdminModule from "src/modules/security-admin/utils/dropdowns.js";
 
 import { useAuthStore } from "stores/auth";
 import useSiteTableState from "composables/dataTable/useSiteTableState.js";
 const authStore = useAuthStore();
 const user = authStore.user;
+const { siteId } = useSecuritySite();
 
 const {
   search,
@@ -77,7 +79,7 @@ const {
   saveDataTableState
 } = useSiteTableState({
   storageKey: "securityAudit-Index",
-  siteId: user?.siteId,
+  siteId: siteId || user?.siteId,
 
   defaultSearch: {
     category: null,
@@ -153,6 +155,7 @@ async function load ({ pagination: page } = { pagination: pagination.value }) {
     });
 
     const result = await securityAdminService.getAudit({
+      siteId: siteId || undefined,
       category: filters.value.category || undefined,
       search: filters.value.search || undefined,
       fromUtc: boundary(filters.value.from, "00:00:00"),

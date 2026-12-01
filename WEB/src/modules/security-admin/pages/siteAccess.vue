@@ -62,7 +62,9 @@ import { onMounted, reactive, ref } from "vue";
 import securityShell from "../components/securityShell.vue";
 import userRolesDialog from "../components/userRolesDialog.vue";
 import securityAdminService from "../securityAdmin.service";
+import useSecuritySite from "../utils/useSecuritySite";
 
+const { siteId } = useSecuritySite();
 const search = ref("");
 const blockedOnly = ref(false);
 const rows = ref([]);
@@ -84,6 +86,7 @@ async function load ({ pagination: page }) {
   loading.value = true;
   try {
     const result = await securityAdminService.getUsers({
+      siteId,
       search: search.value,
       blockedOnly: blockedOnly.value,
       page: page.page,
@@ -102,7 +105,7 @@ function reload () {
 
 async function openSites (user) {
   Object.assign(sites, { open: true, user, list: [] });
-  sites.list = await securityAdminService.getUserSites(user.userId);
+  sites.list = await securityAdminService.getUserSites(user.userId, siteId);
 }
 
 onMounted(reload);

@@ -12,7 +12,7 @@
       <q-inner-loading :showing="!overview && !failed" />
       <div v-if="overview" class="row q-col-gutter-md">
         <div v-for="tile in tiles" :key="tile.label" class="col-6 col-sm-4 col-md-2">
-          <q-card flat bordered class="cursor-pointer full-height" @click="$router.push(tile.to)">
+          <q-card flat bordered class="cursor-pointer full-height" @click="navigateTo(tile.to)">
             <q-card-section>
               <div class="text-caption text-grey-8">{{ tile.label }}</div>
               <div class="text-h5 text-primary">{{ tile.value }}</div>
@@ -38,13 +38,16 @@
 import { computed, onMounted, ref } from "vue";
 import securityShell from "../components/securityShell.vue";
 import securityAdminService from "../securityAdmin.service";
+import useSecuritySite from "../utils/useSecuritySite";
 
 const overview = ref(null);
 const failed = ref(false);
 
+// The site chosen on the Sites list, or null for the active site.
+const { siteId, navigate: navigateTo } = useSecuritySite();
+
 const tiles = computed(() => [
   { label: "Users", value: overview.value.userCount, to: "/security-admin/users" },
-  // { label: "Users with no access", value: overview.value.blockedUserCount, to: "/security-admin/site-access" },
   { label: "Roles", value: overview.value.roleCount, to: "/security-admin/roles" },
   { label: "Groups", value: overview.value.groupCount, to: "/security-admin/groups" },
   { label: "Individual permissions", value: overview.value.directGrantCount, to: "/security-admin/permissions" }
@@ -52,9 +55,10 @@ const tiles = computed(() => [
 
 onMounted(async () => {
   try {
-    overview.value = await securityAdminService.getOverview();
-  } catch {
+    overview.value = await securityAdminService.getOverview(siteId);
+  } catch (error) {
     failed.value = true;
+    console.error("Failed to load security overview:", error);
   }
 });
 </script>

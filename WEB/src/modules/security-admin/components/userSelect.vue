@@ -26,6 +26,7 @@
 <script setup>
 import { ref, onMounted } from "vue";
 import securityAdminService from "../securityAdmin.service";
+import useSecuritySite from "../utils/useSecuritySite";
 
 const props = defineProps({
   modelValue: { type: [String, Array], default: null },
@@ -34,10 +35,13 @@ const props = defineProps({
 });
 defineEmits(["update:modelValue"]);
 
+// Users are listed from the site being managed.
+const { siteId } = useSecuritySite();
+
 const options = ref([]);
 
 async function search (text) {
-  const result = await securityAdminService.getUsers({ search: text, pageSize: 50 });
+  const result = await securityAdminService.getUsers({ siteId, search: text, pageSize: 50 });
   return result.items.map(user => ({
     value: user.userId,
     label: user.name ? `${user.name} (${user.userName})` : user.userName

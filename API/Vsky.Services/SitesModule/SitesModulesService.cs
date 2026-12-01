@@ -135,10 +135,20 @@ namespace Vsky.Services.SitesModule
             return modules.Select(module => new CustomSiteModule
             {
                 Name = module.Name,
+                //CustomSiteModuleMenuList = module.Menus
+                //    .Where(x => visibilityOverride(x.Menu.Link) ?? x.RoleShows)
+                //    .Select(x => x.Menu)
+                //    .ToList()
                 CustomSiteModuleMenuList = module.Menus
-                    .Where(x => visibilityOverride(x.Menu.Link) ?? x.RoleShows)
-                    .Select(x => x.Menu)
-                    .ToList()
+                .Where(menu =>
+                {
+                    var individualPermission =
+                        visibilityOverride(menu.Menu.Link);
+
+                    return individualPermission ?? menu.RoleShows;
+                })
+                .Select(menu => menu.Menu)
+                .ToList()
             }).ToList();
         }
         #endregion

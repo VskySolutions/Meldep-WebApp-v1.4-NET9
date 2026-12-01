@@ -145,6 +145,21 @@
               <q-icon v-else name="o_manage_accounts" class="text-grey-5 cursor-not-allowed q-mr-sm" size="xs">
                 <q-tooltip>Please Generate Dropdown First</q-tooltip>
               </q-icon>
+              <q-icon
+                v-if="canManageSiteSecurity(props.row.id)"
+                name="o_admin_panel_settings"
+                class="cursor-pointer q-mr-sm"
+                size="xs"
+                @click="$router.push({
+                  path: '/security-admin',
+                  state: {
+                    siteId: props.row.id,
+                    siteName: props.row.name
+                  }
+                })"
+              >
+                <q-tooltip>Manage User Permissions</q-tooltip>
+              </q-icon>
               <q-icon v-if="props.row.isDropdownGenerated" name="o_person" class="cursor-pointer q-mr-sm" size="xs" @click="$router.push({ path: 'sites/site-users', state: { siteId: props.row.id } })">
                 <q-tooltip>Users</q-tooltip>
               </q-icon>
@@ -175,9 +190,20 @@ import viewOrganization from "modules/sites/components/view.vue";
 import siteService from "modules/sites/site.service";
 import newPassword from "modules/sites/components/newPassword.vue";
 import { zwConfirmDelete, notifySuccess, getLocalStorage, setLocalStorage, clearLocalStorage } from "assets/utils";
+import { useAuthStore } from "stores/auth";
+import { usePermissionStore } from "stores/permissions";
 
 // Common variables
 const $q = useQuasar();
+const authStore = useAuthStore();
+const permissionStore = usePermissionStore();
+
+// "Manage User Permissions" matches the API rule: a System Super Admin can manage any site's
+// security, and any other admin only the site they are signed in to.
+function canManageSiteSecurity (siteId) {
+  if (permissionStore.isSystemAdmin) return true;
+  return permissionStore.isSiteAdmin && siteId === authStore.user?.siteId;
+}
 const loading = ref(true);
 const showFilter = ref(false);
 const searchLoader = ref(false);

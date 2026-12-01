@@ -67,6 +67,7 @@ import { useRoute } from "vue-router";
 import securityShell from "../components/securityShell.vue";
 import userSelect from "../components/userSelect.vue";
 import securityAdminService from "../securityAdmin.service";
+import useSecuritySite from "../utils/useSecuritySite";
 
 import { useAuthStore } from "stores/auth";
 import useSiteTableState from "composables/dataTable/useSiteTableState.js";
@@ -74,6 +75,7 @@ import useSiteTableState from "composables/dataTable/useSiteTableState.js";
 const authStore = useAuthStore();
 const user = authStore.user;
 const route = useRoute();
+const { siteId } = useSecuritySite();
 
 const result = ref(null);
 const loading = ref(false);
@@ -109,7 +111,7 @@ const {
   saveDataTableState
 } = useSiteTableState({
   storageKey: "effectivePermissions-Index",
-  siteId: user?.siteId,
+  siteId: siteId || user?.siteId,
 
   defaultSearch: {
     filter: "",
@@ -150,7 +152,7 @@ async function load () {
   loading.value = true;
 
   try {
-    result.value = await securityAdminService.getEffective(userId.value);
+    result.value = await securityAdminService.getEffective(userId.value, siteId);
   } finally {
     loading.value = false;
   }

@@ -32,11 +32,13 @@
 import { ref } from "vue";
 import { notifySuccess } from "assets/utils";
 import securityAdminService from "../securityAdmin.service";
+import useSecuritySite from "../utils/useSecuritySite";
 
 const props = defineProps({
   user: { type: Object, default: null }
 });
 const emit = defineEmits(["close", "saved"]);
+const { siteId } = useSecuritySite();
 
 const roles = ref([]);
 const selected = ref([]);
@@ -48,8 +50,8 @@ async function load () {
   selected.value = [];
   try {
     const [allRoles, userRoles] = await Promise.all([
-      securityAdminService.getRoles(),
-      securityAdminService.getUserRoles(props.user.userId)
+      securityAdminService.getRoles(siteId),
+      securityAdminService.getUserRoles(props.user.userId, siteId)
     ]);
     roles.value = allRoles;
     selected.value = userRoles.map(role => role.siteRoleId);
@@ -61,7 +63,7 @@ async function load () {
 async function save () {
   saving.value = true;
   try {
-    await securityAdminService.setUserRoles(props.user.userId, selected.value);
+    await securityAdminService.setUserRoles(props.user.userId, selected.value, siteId);
     notifySuccess({ message: "Roles updated." });
     emit("saved");
     emit("close");

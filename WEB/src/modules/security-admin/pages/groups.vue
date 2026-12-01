@@ -26,7 +26,7 @@
       <template #body-cell-actions="props">
         <q-td :props="props" auto-width>
           <q-btn flat round dense icon="o_group_add" aria-label="Members" @click="openMembers(props.row)"><q-tooltip>Members</q-tooltip></q-btn>
-          <q-btn flat round dense icon="o_tune" aria-label="Group permissions" :to="{ path: '/security-admin/permissions', query: { type: 'group', id: props.row.id } }"><q-tooltip>Group permissions</q-tooltip></q-btn>
+          <q-btn flat round dense icon="o_tune" aria-label="Group permissions" :to="{ path: '/security-admin/permissions', query: { type: 'group', id: props.row.id }, state: siteState }"><q-tooltip>Group permissions</q-tooltip></q-btn>
           <q-btn flat round dense icon="o_edit" aria-label="Edit group" @click="openEdit(props.row)"><q-tooltip>Edit</q-tooltip></q-btn>
           <q-btn flat round dense icon="o_delete" color="negative" aria-label="Delete group" @click="confirmDelete(props.row)"><q-tooltip>Delete</q-tooltip></q-btn>
         </q-td>
@@ -87,8 +87,10 @@ import { notifySuccess } from "assets/utils";
 import securityShell from "../components/securityShell.vue";
 import userSelect from "../components/userSelect.vue";
 import securityAdminService from "../securityAdmin.service";
+import useSecuritySite from "../utils/useSecuritySite";
 
 const $q = useQuasar();
+const { siteId, state: siteState } = useSecuritySite();
 const rows = ref([]);
 const loading = ref(false);
 
@@ -107,7 +109,7 @@ const members = reactive({ open: false, group: null, list: [], toAdd: [] });
 async function load () {
   loading.value = true;
   try {
-    rows.value = await securityAdminService.getGroups();
+    rows.value = await securityAdminService.getGroups(siteId);
   } finally {
     loading.value = false;
   }
@@ -126,8 +128,8 @@ function openEdit (group) {
 async function saveEdit () {
   const model = { name: edit.name, description: edit.description, active: edit.active };
   try {
-    if (edit.id) await securityAdminService.updateGroup(edit.id, model);
-    else await securityAdminService.createGroup(model);
+    if (edit.id) await securityAdminService.updateGroup(edit.id, model, siteId);
+    else await securityAdminService.createGroup(model, siteId);
     notifySuccess({ message: edit.id ? "Group updated." : "Group created." });
     edit.open = false;
     load();
@@ -143,14 +145,14 @@ function confirmDelete (group) {
     cancel: { flat: true, noCaps: true },
     ok: { label: "Delete group", color: "negative", unelevated: true, noCaps: true }
   }).onOk(async () => {
-    await securityAdminService.deleteGroup(group.id);
+    await securityAdminService.deleteGroup(group.id, siteId);
     notifySuccess({ message: "Group deleted." });
     load();
   });
 }
 
 async function loadMembers () {
-  members.list = await securityAdminService.getGroupMembers(members.group.id);
+  members.list = await securityAdminService.getGroupMembers(members.group.id, siteId);
 }
 
 async function openMembers (group) {
@@ -159,7 +161,7 @@ async function openMembers (group) {
 }
 
 async function addMembers () {
-  await securityAdminService.addGroupMembers(members.group.id, members.toAdd);
+  await securityAdminService.addGroupMembers(members.group.id, members.toAdd, siteId);
   members.toAdd = [];
   notifySuccess({ message: "Members added." });
   await loadMembers();
@@ -167,7 +169,7 @@ async function addMembers () {
 }
 
 async function removeMember (member) {
-  await securityAdminService.removeGroupMember(members.group.id, member.userId);
+  await securityAdminService.removeGroupMember(members.group.id, member.userId, siteId);
   notifySuccess({ message: "Member removed." });
   await loadMembers();
   load();

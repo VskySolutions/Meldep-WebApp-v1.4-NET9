@@ -96,7 +96,7 @@ namespace Vsky.Services.Authorization
         public async Task<bool> CanAdministerSiteAsync(string userId, string targetSiteId)
         {
             var activeSiteId = _globalVariable.SiteId;
-            var siteId = IsUnset(targetSiteId) ? activeSiteId : targetSiteId;
+            var siteId = ResolveSiteId(targetSiteId);
             if (IsUnset(siteId))
                 return false;
 
@@ -184,7 +184,16 @@ namespace Vsky.Services.Authorization
             return matchCount == requestedIds.Count;
         }
 
-        private static bool IsUnset(string siteId)
+        /// <summary>
+        /// The site an admin operation applies to: the requested site, or the active site when
+        /// none is given ("undefined" and "null" from the client count as none).
+        /// </summary>
+        public string ResolveSiteId(string targetSiteId)
+        {
+            return IsUnset(targetSiteId) ? _globalVariable.SiteId : targetSiteId;
+        }
+
+        public static bool IsUnset(string siteId)
         {
             return string.IsNullOrWhiteSpace(siteId) || siteId == "undefined" || siteId == "null";
         }

@@ -95,6 +95,7 @@ const props = defineProps({
   rows: { type: Array, required: true },
   loading: { type: Boolean, default: false },
   requireReason: { type: Boolean, default: false },
+  siteId: { type: String, default: null },
   save: { type: Function, required: true }
 });
 
@@ -150,6 +151,7 @@ async function apply (row, values, extra) {
 
   try {
     await props.save({
+      siteId: props.siteId,
       siteModuleMenuId: row.siteModuleMenuId,
       showInMenu: row.showInMenu,
       viewAccess: row.viewAccess,

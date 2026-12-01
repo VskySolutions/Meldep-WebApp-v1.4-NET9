@@ -79,6 +79,7 @@ import { required, helpers } from "@vuelidate/validators";
 import { useRoute, useRouter } from "vue-router";
 import { useAuthStore } from "stores/auth";
 import { setLocalStorage, getLocalStorage, clearLocalStorage } from "assets/utils";
+import { LocalStorage } from "quasar";
 
 import moduleService from "modules/module/module.service";
 // import { msalInstancePromise } from "modules/auth/auth.service";
@@ -144,13 +145,23 @@ const login = async () => {
         clearLocalStorage(localStorageKey);
       }
       const redirect = getSafeRedirect();
+      // if (redirect) {
+      //   router.push(redirect);
+      // } else if (resp?.roles?.includes("system-super-admin")) {
+      //   router.push({ name: "settings", params: {} });
+      // } else {
+      //   redirectToLanding();
+      //   // router.push({ name: "projects", params: {} });
+      // }
       if (redirect) {
-        router.push(redirect);
+        LocalStorage.remove("redirectAfterLogin");
+        router.replace(redirect);
       } else if (resp?.roles?.includes("system-super-admin")) {
-        router.push({ name: "settings", params: {} });
+        LocalStorage.remove("redirectAfterLogin");
+        router.replace({ name: "settings" });
       } else {
+        LocalStorage.remove("redirectAfterLogin");
         redirectToLanding();
-        // router.push({ name: "projects", params: {} });
       }
     }).finally(() => {
       loading.value = false;
@@ -180,13 +191,23 @@ async function handleLogin () {
           router.push({ name: "not_authorized", params: {} });
         } else {
           const redirect = getSafeRedirect();
+          // if (redirect) {
+          //   router.push(redirect);
+          // } else if (resp?.roles?.includes("system-super-admin")) {
+          //   router.push({ name: "settings", params: {} });
+          // } else {
+          //   redirectToLanding();
+          //   // router.push({ name: "projects", params: {} });
+          // }
           if (redirect) {
-            router.push(redirect);
+            LocalStorage.remove("redirectAfterLogin");
+            router.replace(redirect);
           } else if (resp?.roles?.includes("system-super-admin")) {
-            router.push({ name: "settings", params: {} });
+            LocalStorage.remove("redirectAfterLogin");
+            router.replace({ name: "settings" });
           } else {
+            LocalStorage.remove("redirectAfterLogin");
             redirectToLanding();
-            // router.push({ name: "projects", params: {} });
           }
         }
       }).finally(() => {

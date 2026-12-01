@@ -26,7 +26,14 @@
       </div>
     </div>
     <q-separator />
-    <permission-matrix v-if="type !== 'role' && subjectId" :rows="rows" :loading="loading" :require-reason="type === 'user'" :save="save" />
+    <permission-matrix
+      v-if="type !== 'role' && subjectId"
+      :rows="rows"
+      :loading="loading"
+      :site-id="siteId"
+      :require-reason="type === 'user'"
+      :save="save"
+    />
     <div v-else-if="type !== 'role'" class="text-center text-grey-8 q-pa-xl">
       <q-icon name="o_tune" size="40px" /><div class="q-mt-sm">Choose a {{ type === "user" ? "user" : "group" }} to see and change their permissions.</div>
     </div>
@@ -41,9 +48,13 @@ import securityShell from "../components/securityShell.vue";
 import userSelect from "../components/userSelect.vue";
 import permissionMatrix from "../components/permissionMatrix.vue";
 import securityAdminService from "../securityAdmin.service";
+import useSecuritySite from "../utils/useSecuritySite";
 
 const route = useRoute();
 const router = useRouter();
+
+// The site chosen on the Sites list, or null for the active site.
+const { siteId, state: siteState } = useSecuritySite();
 
 const type = ref(["user", "group", "role"].includes(route.query.type) ? route.query.type : "group");
 const subjectId = ref(route.query.id || null);
@@ -63,25 +74,33 @@ async function load () {
   loading.value = true;
   try {
     rows.value = type.value === "user"
-      ? await securityAdminService.getUserPermissions(subjectId.value)
-      : await securityAdminService.getGroupPermissions(subjectId.value);
+      ? await securityAdminService.getUserPermissions(subjectId.value, siteId)
+      : await securityAdminService.getGroupPermissions(subjectId.value, siteId);
   } finally {
     loading.value = false;
   }
 }
 
 async function save (model) {
-  if (type.value === "user") await securityAdminService.setUserPermission(subjectId.value, model);
-  else await securityAdminService.setGroupPermission(subjectId.value, model);
+  if (type.value === "user") {
+    await securityAdminService.setUserPermission(subjectId.value, model, siteId);
+  } else {
+    await securityAdminService.setGroupPermission(subjectId.value, model, siteId);
+  }
+
   notifySuccess({ message: "Permission saved." });
 }
 
 function openRole () {
-  router.push({ name: "site-menu-role-permissions", state: { siteRoleId: subjectId.value } });
+  router.push({ name: "site-menu-role-permissions", state: { ...siteState, siteRoleId: subjectId.value } });
 }
 
 onMounted(async () => {
-  [groups.value, roles.value] = await Promise.all([securityAdminService.getGroups(), securityAdminService.getRoles()]);
+  [groups.value, roles.value] = await Promise.all([
+    securityAdminService.getGroups(siteId),
+    securityAdminService.getRoles(siteId)
+  ]);
+
   await load();
 });
 </script>

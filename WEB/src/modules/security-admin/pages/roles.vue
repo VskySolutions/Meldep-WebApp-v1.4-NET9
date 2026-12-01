@@ -36,8 +36,10 @@ import { onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
 import securityShell from "../components/securityShell.vue";
 import securityAdminService from "../securityAdmin.service";
+import useSecuritySite from "../utils/useSecuritySite";
 
 const router = useRouter();
+const { siteId, state: siteState } = useSecuritySite();
 const rows = ref([]);
 const loading = ref(false);
 
@@ -51,13 +53,13 @@ const columns = [
 
 // The existing role matrix already works, so this opens it filtered to the role.
 function openPermissions (role) {
-  router.push({ name: "site-menu-role-permissions", state: { siteRoleId: role.siteRoleId } });
+  router.push({ name: "site-menu-role-permissions", state: { ...siteState, siteRoleId: role.siteRoleId } });
 }
 
 onMounted(async () => {
   loading.value = true;
   try {
-    rows.value = await securityAdminService.getRoles();
+    rows.value = await securityAdminService.getRoles(siteId);
   } finally {
     loading.value = false;
   }

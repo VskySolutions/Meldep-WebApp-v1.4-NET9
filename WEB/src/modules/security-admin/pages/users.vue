@@ -45,8 +45,30 @@
       <template #body-cell-actions="props">
         <q-td :props="props" auto-width>
           <q-btn flat round dense icon="o_badge" aria-label="Assign Roles" @click="rolesUser = props.row"><q-tooltip>Assign Roles</q-tooltip></q-btn>
-          <q-btn flat round dense icon="o_tune" aria-label="Individual permissions" :to="{ path: '/security-admin/permissions', query: { type: 'user', id: props.row.userId } }"><q-tooltip>Individual permissions</q-tooltip></q-btn>
-          <q-btn flat round dense icon="o_verified_user" aria-label="Effective permissions" :to="{ path: '/security-admin/effective', query: { userId: props.row.userId } }"><q-tooltip>Effective permissions</q-tooltip></q-btn>
+          <!-- <q-btn flat round dense icon="o_tune" aria-label="Individual permissions" :to="{ path: '/security-admin/permissions', query: { type: 'user', id: props.row.userId } }"><q-tooltip>Individual permissions</q-tooltip></q-btn>
+          <q-btn flat round dense icon="o_verified_user" aria-label="Effective permissions" :to="{ path: '/security-admin/effective', query: { userId: props.row.userId } }"><q-tooltip>Effective permissions</q-tooltip></q-btn> -->
+          <q-btn
+            flat round dense
+            icon="o_tune"
+            aria-label="Individual permissions"
+            @click="navigateTo('/security-admin/permissions', {
+              type: 'user',
+              id: props.row.userId
+            })"
+          >
+            <q-tooltip>Individual permissions</q-tooltip>
+          </q-btn>
+
+          <q-btn
+            flat round dense
+            icon="o_verified_user"
+            aria-label="Effective permissions"
+            @click="navigateTo('/security-admin/effective', {
+              userId: props.row.userId
+            })"
+          >
+            <q-tooltip>Effective permissions</q-tooltip>
+          </q-btn>
         </q-td>
       </template>
     </q-table>
@@ -61,12 +83,17 @@ import userRolesDialog from "../components/userRolesDialog.vue";
 import securityAdminService from "../securityAdmin.service";
 import { useAuthStore } from "stores/auth";
 import useSiteTableState from "composables/dataTable/useSiteTableState.js";
+import useSecuritySite from "../utils/useSecuritySite";
 
 const rows = ref([]);
 const loading = ref(false);
 const rolesUser = ref(null);
 const authStore = useAuthStore();
 const user = authStore.user;
+
+// The site chosen on the Sites list, or null for the active site.
+const { siteId, navigate } = useSecuritySite();
+const navigateTo = (path, query = {}) => navigate({ path, query });
 
 const columns = [
   { name: "name", label: "Name", field: "name", align: "left" },
@@ -78,6 +105,28 @@ const columns = [
   { name: "actions", label: "Actions", field: "actions", align: "right" }
 ];
 
+const {
+  search,
+  pagination,
+  saveDataTableState
+} = useSiteTableState({
+  storageKey: "securityUsers-Index",
+  siteId: siteId || user?.siteId,
+
+  defaultSearch: {
+    searchText: ""
+  },
+
+  defaultPagination: {
+    page: 1,
+    rowsPerPage: 20
+  },
+
+  defaultSorts: {},
+  defaultResizableWidth: {},
+  defaultColumns: []
+});
+
 async function load ({ pagination: page } = { pagination: pagination.value }) {
   loading.value = true;
 
@@ -88,6 +137,7 @@ async function load ({ pagination: page } = { pagination: pagination.value }) {
     });
 
     const result = await securityAdminService.getUsers({
+      siteId,
       search: search.value.searchText || "",
       page: page.page,
       pageSize: page.rowsPerPage
@@ -117,28 +167,6 @@ function reload () {
     }
   });
 }
-
-const {
-  search,
-  pagination,
-  saveDataTableState
-} = useSiteTableState({
-  storageKey: "securityUsers-Index",
-  siteId: user?.siteId,
-
-  defaultSearch: {
-    searchText: ""
-  },
-
-  defaultPagination: {
-    page: 1,
-    rowsPerPage: 20
-  },
-
-  defaultSorts: {},
-  defaultResizableWidth: {},
-  defaultColumns: []
-});
 
 onMounted(reload);
 </script>

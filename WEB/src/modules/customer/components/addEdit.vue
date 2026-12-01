@@ -494,7 +494,7 @@ const getCustomerDetails = () => {
   customerService.getCustomerDetails(props.id).then((resp) => {
     model.value = _.cloneDeep(resp);
     rowCounter.value += 1;
-    personNameDropdownSingleSelect.load(rowCounter.value);
+    personNameDropdownSingleSelect.load();
     // Set Customer Type
     model.value.customerTypeId = props.customerTypeId;
     // Set Company Details

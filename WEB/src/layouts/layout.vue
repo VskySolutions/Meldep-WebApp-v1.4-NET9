@@ -335,6 +335,7 @@ import { useQuasar } from "quasar";
 import { useRouter, useRoute } from "vue-router";
 import { useAuthStore } from "stores/auth";
 import { format } from "date-fns"; // Standard TimeZone Conversion
+import { useIdleTimeout } from "src/composables/useIdleTimeout";
 
 import UserInfo from "shared/user_info.vue";
 import AsideHeader from "shared/aside_header.vue";
@@ -739,7 +740,7 @@ function validateTaskEstimatedHours (value) {
 
 //   document.body.appendChild(script);
 // }
-
+useIdleTimeout();
 // On Load
 onMounted(() => {
   getSiteActiveModulesMenus();
