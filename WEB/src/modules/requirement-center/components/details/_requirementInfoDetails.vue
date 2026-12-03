@@ -120,6 +120,9 @@
                       <span v-if="item.status">
                         ({{ item.status.dropDownValue }})
                       </span>
+                      <q-tooltip>
+                        View Task
+                      </q-tooltip>
                     </span>
                     <span v-if="index < model.projectTaskRelatedMappings.length - 1">, </span>
                   </template>
@@ -339,8 +342,14 @@
 
 <script setup>
 import { ref, onMounted, watch } from "vue";
+import { useQuasar } from "quasar";
 import _ from "lodash";
+
+import viewProjectTask from "modules/project-tasks/components/view.vue";
+
 import requirementService from "modules/requirement/requirement.service";
+
+const $q = useQuasar();
 
 const props = defineProps({
   requirementId: {
@@ -429,6 +438,17 @@ const getRequirement = () => {
     model.value = _.cloneDeep(resp);
   }).finally(() => {
     loading.value = false;
+  });
+};
+
+// View popup
+const onViewTask = (id) => {
+  $q.dialog({
+    component: viewProjectTask,
+    componentProps: { id }
+  }).onOk(() => {
+  }).onCancel(() => {
+  }).onDismiss(() => {
   });
 };
 

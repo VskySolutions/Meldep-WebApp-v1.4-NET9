@@ -540,7 +540,7 @@
                             <template v-if="isWeeklyPlanExpanded(activityProps.row.id) || index < 3">
                               <span
                                 class="hoverable-cell"
-                                :class="{ 'current-week': d.isCurrentWeek }"
+                                :class="{ 'bg-blue-1 text-blue-9 text-weight-bold': d.isCurrentWeek }"
                                 style="cursor: pointer;"
                                 @click="openPlan(d, activityProps.row.id)"
                               >
@@ -1127,7 +1127,8 @@ const getProjectActivities = (props) => {
             weekDates: activity.task?.projectWeeklyPlanDatesLines
               ? activity.task.projectWeeklyPlanDatesLines.map(m => ({
                 value: String(m.projectWeeklyPlanDates?.id),
-                text: toDate(m.projectWeeklyPlanDates?.weekDate) || null
+                text: toDate(m.projectWeeklyPlanDates?.weekDate) || null,
+                isCurrentWeek: isCurrentWeek(m.projectWeeklyPlanDates?.weekDate)
               }))
               : [],
             showModuleName:
@@ -2204,5 +2205,12 @@ onMounted(async () => {
 }
 .current-week{
   background-color: #e0f7fa !important;
+}
+.highlight-current-week {
+  background-color: #e3f2fd;
+  color: #1565c0;
+  font-weight: 600;
+  padding: 2px 5px;
+  border-radius: 4px;
 }
 </style>
