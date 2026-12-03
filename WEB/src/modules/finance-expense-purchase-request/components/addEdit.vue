@@ -17,7 +17,7 @@
                   <label class=" q-mb-xs text-black">Request Date<span class="required">*</span></label>
                   <q-input
                     v-model="model.requestDate"
-                    :readonly="readonlyDate!= '' ? '' : 'readonlyDate'"
+                    :readonly="!!props.id"
                     class=""
                     outlined
                     stack-label

@@ -178,6 +178,10 @@ export default route(function ({ store } /* { store, ssrContext } */) {
     history: createHistory(import.meta.env.QUASAR_VUE_ROUTER_BASE)
   });
   Router.beforeEach(async (to, from, next) => {
+     // Allow password reset without treating its token as an SSO JWT
+    if (to.name === "reset_password") {
+        return next();
+    }
     // Cross-site SSO: a JWT may be passed in the URL (?token=...).
     // Capture it BEFORE the auth check so we don't bounce to /auth/login,
     // then strip it from the URL and continue to the intended route.
@@ -196,9 +200,13 @@ export default route(function ({ store } /* { store, ssrContext } */) {
     const token = localStorage.getItem("token");
     const lastRoute = localStorage.getItem("last_route");
 
-    // Always allow login page
-    if (to.path === "/auth/login") {
-      return next();
+    // // Always allow login page
+    // if (to.path === "/auth/login") {
+    //   return next();
+    // }
+    // Always allow login and public routes
+    if (to.matched.some(record => record.meta.public === true)) {
+        return next();
     }
 
     // If user opens root `/`

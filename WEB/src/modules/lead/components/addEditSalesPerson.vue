@@ -18,8 +18,22 @@
                   <label class="label q-mb-xs text-black">Employee Name</label>
                   <div>
                     <q-select
-                      v-model="model.employeeId" clearable use-input outlined stack-label hide-bottom-space :dense="true" :readonly="readonlyEmployee!= '' ? '' : 'readonlyEmployee'"
-                      :options="empoyeeList" option-value="value" option-label="text" emit-value map-options :error="v$.employeeId.$error" :error-message="v$.employeeId.$errors[0]?.$message" @blur="v$.employeeId.$touch" @filter="filterFn1"
+                      v-model="model.employeeId"
+                      clearable
+                      use-input
+                      outlined
+                      stack-label
+                      hide-bottom-space
+                      :dense="true"
+                      :readonly="!!props.id"
+                      :options="empoyeeList"
+                      option-value="value"
+                      option-label="text"
+                      emit-value
+                      map-options
+                      :error="v$.employeeId.$error"
+                      :error-message="v$.employeeId.$errors[0]?.$message"
+                      @blur="v$.employeeId.$touch" @filter="filterFn1"
                     >
                       <template #option="{ itemProps, opt }">
                         <q-item v-bind="itemProps">

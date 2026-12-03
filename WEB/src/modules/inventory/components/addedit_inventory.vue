@@ -43,9 +43,24 @@
                 <div class="col-xs-12 col-sm-6 col-md-4">
                   <label class="label q-mb-xs text-black">Device Type<span class="required">*</span></label>
                   <q-select
-                    v-model="model.itemTypeId" clearable use-input outlined stack-label hide-bottom-space :dense="true" :readonly="readonlyDeviceType!= '' ? '' : 'readonlyDeviceType'"
-                    :options="itemTypeList" option-value="value" option-label="text" emit-value map-options :error="v$.itemTypeId.$error" :error-message="v$.itemTypeId.$errors[0]?.$message"
-                    @filter="filterFn1" @update:model-value="fetchInventoryCode" @blur="v$.itemTypeId.$touch"
+                    v-model="model.itemTypeId"
+                    clearable
+                    use-input
+                    outlined
+                    stack-label
+                    hide-bottom-space
+                    :dense="true"
+                    :readonly="!!props.id"
+                    :options="itemTypeList"
+                    option-value="value"
+                    option-label="text"
+                    emit-value
+                    map-options
+                    :error="v$.itemTypeId.$error"
+                    :error-message="v$.itemTypeId.$errors[0]?.$message"
+                    @filter="filterFn1"
+                    @update:model-value="fetchInventoryCode"
+                    @blur="v$.itemTypeId.$touch"
                   >
                     <template #option="{ itemProps, opt }">
                       <q-item v-bind="itemProps">
@@ -485,7 +500,6 @@ const { dialogRef, onDialogHide, onDialogOK, onDialogCancel } = useDialogPluginC
 
 const props = defineProps({ id: { type: String, default: "" } });
 const isDisabled = props.id !== "";
-const readonlyDeviceType = props.id ? "readonly" : "";
 
 // Define model values
 const model = ref({

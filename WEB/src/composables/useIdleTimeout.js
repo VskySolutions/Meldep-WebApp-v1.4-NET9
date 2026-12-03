@@ -41,20 +41,29 @@ export function useIdleTimeout() {
     const currentUrl = router.currentRoute.value.fullPath;
 
     if (currentUrl !== "/auth/login" && !currentUrl.startsWith("/auth/")) {
-      LocalStorage.set("redirectAfterLogin", currentUrl);
+      LocalStorage.set(REDIRECT_AFTER_LOGIN_KEY, currentUrl);
     }
 
+    // Stop inactivity timers
     clearTimers();
+
+    // Remove last activity information
     LocalStorage.remove(LAST_ACTIVITY_KEY);
 
+    // Clear authentication and user session
     authStore.logout();
 
-    router.replace({
+    // Prepare login URL with redirect information
+    const redirectUrl = LocalStorage.getItem(REDIRECT_AFTER_LOGIN_KEY);
+
+    const loginRoute = router.resolve({
       path: "/auth/login",
-      query: LocalStorage.getItem("redirectAfterLogin")
-        ? { redirect: LocalStorage.getItem("redirectAfterLogin") }
-        : {}
+      query: redirectUrl ? { redirect: redirectUrl } : {}
     });
+
+    // Fully reload the application.
+    // This destroys all previously opened dialogs, menus and popups.
+    window.location.replace(loginRoute.href);
   };
 
   const scheduleLogout = (remainingTime) => {

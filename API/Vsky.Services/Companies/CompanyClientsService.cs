@@ -6,6 +6,7 @@ using System.Text;
 using System.Threading.Tasks;
 using MailKit.Search;
 using Microsoft.EntityFrameworkCore;
+using SendGrid.Helpers.Mail;
 using Vsky.Core;
 using Vsky.Data;
 using Vsky.Models;
@@ -324,7 +325,13 @@ namespace Vsky.Services.Companies
 
             if (!string.IsNullOrEmpty(SearchText))
             {
-                DateTime.TryParse(SearchText, out var parsedDate);
+                //DateTime.TryParse(SearchText, out var parsedDate);
+                DateTime? parsedDate = null;
+
+                if (DateTime.TryParse(SearchText.ToLower(), out var date))
+                {
+                    parsedDate = date.Date;
+                }
                 query = query.Where(m =>
                     m.CustomerType.DropDownValue.Contains(SearchText.ToLower()) ||
                     //(m.AssignedDate.HasValue && m.AssignedDate.Value.ToString("MM/dd/yyyy").Contains(SearchText.ToLower())) ||
@@ -344,8 +351,40 @@ namespace Vsky.Services.Companies
                             )
                         )
                     ) ||
-                    (m.Company.Name.Contains(SearchText.ToLower()) || m.Company.Name.Contains(SearchText.ToLower())) ||
-                    m.AssignedDate.Value.Date == parsedDate.Date
+                    (m.Company.Name.Contains(SearchText.ToLower()) ||
+                        m.Person != null &&
+                                    (
+                            (m.Person.FirstName ?? "").ToLower().Contains(SearchText.ToLower()) ||
+                            (m.Person.LastName ?? "").ToLower().Contains(SearchText.ToLower()) ||
+                            (
+                                ((m.Person.FirstName ?? "") + " " +
+                                    (m.Person.LastName ?? ""))
+                                    .ToLower()
+                                .Contains(SearchText.ToLower())
+                            )
+                        ))
+                    || (m.ParentCustomerId != null &&
+                    (
+                        _companyClientsRepository.TableNoTracking.Any(c =>
+                            c.Id == m.ParentCustomerId &&
+                             (c.Company.Name.Contains(SearchText.ToLower()) ||
+                        c.Person != null &&
+                                    (
+                            (c.Person.FirstName ?? "").ToLower().Contains(SearchText.ToLower()) ||
+                            (c.Person.LastName ?? "").ToLower().Contains(SearchText.ToLower()) ||
+                            (
+                                ((c.Person.FirstName ?? "") + " " +
+                                    (c.Person.LastName ?? ""))
+                                    .ToLower()
+                                .Contains(SearchText.ToLower())
+                            )
+                        )))
+                    )) ||
+                    //m.AssignedDate.Value.Date == parsedDate.Date
+                    (parsedDate.HasValue &&
+                        m.AssignedDate.HasValue &&
+                        m.AssignedDate.Value.Date == parsedDate.Value
+                    )
                 );
             }
 

@@ -27,13 +27,13 @@
               <div class="col-11">
                 <q-editor
                   v-model="editingNoteValue"
-                  class="full-width"
+                  class="full-width edit-note-editor"
                   :dense="$q.screen.lt.md"
                   :toolbar="toolbar"
                   :fonts="fonts"
-                  @blur="(e) => handleEditorBlur(e, note)"
                   @keyup="onKeyUpMessage('ENV')"
                 />
+                  <!-- @blur="(e) => handleEditorBlur(e, note)" -->
                 <q-list v-if="showSuggestionsInEdit" class="suggestions mention-dropdown bg-white shadow-3 rounded-borders bordered q-pa-sm scroll">
                   <q-item v-for="(user, index) in filteredUsers" :key="index" clickable @click="addMention(user, 'ENV')">
                     <q-item-section class="text-black">{{ user.text }}</q-item-section>
@@ -79,7 +79,7 @@
               </q-tooltip>
             </div>
           </template>
-          <q-btn
+          <!-- <q-btn
             v-if="!props.isRequirementCenter && storedUser === note.user?.userName"
             flat
             dense
@@ -100,7 +100,55 @@
                 </q-item>
               </q-list>
             </q-menu>
-          </q-btn>
+          </q-btn> -->
+          <div
+            v-if="!props.isRequirementCenter && storedUser === note.user?.userName"
+            class="note-actions"
+            @mousedown.stop
+            @click.stop
+          >
+            <q-btn
+              flat
+              dense
+              round
+              color="primary"
+              icon="o_more_vert"
+              @click.stop="openMenuNoteId = openMenuNoteId === note.id ? null : note.id"
+            >
+              <q-tooltip>More Options</q-tooltip>
+            </q-btn>
+
+            <q-menu
+            :model-value="openMenuNoteId === note.id"
+            @update:model-value="val => openMenuNoteId = val ? note.id : null"
+            anchor="bottom right"
+            self="top right"
+            :offset="[0, 0]"
+            :persistent="true"
+            no-focus
+            no-refocus
+          >
+            <q-list style="min-width: 140px">
+              <q-item
+                clickable
+                v-ripple
+                @click.stop="openMenuNoteId = null; onDelete(note)"
+              >
+                <q-item-section avatar>
+                  <q-icon
+                    name="o_delete_outline"
+                    color="negative"
+                    size="xs"
+                  />
+                </q-item-section>
+
+                <q-item-section class="text-negative">
+                  Delete
+                </q-item-section>
+              </q-item>
+            </q-list>
+          </q-menu>
+          </div>
         </div>
         <!-- <div v-if="note.length">
           <div
@@ -118,39 +166,39 @@
       <h5 class="text-center text-grey">No Notes Available</h5>
     </div>
   </div>
-    <!-- Footer -->
-    <div  v-if="!props.isRequirementCenter" class="bg-white" style="position: sticky; bottom: 0; z-index: 10; border-top: 0px solid #ccc;">
-      <div class="row items-center no-wrap">
-        <div class="col-11">
-          <q-editor
-            v-model="newNote"
-            class="q-ml-lg q-mb-sm"
-            placeholder="Type your note..."
-            :dense="$q.screen.lt.md"
-            :toolbar="toolbar"
-            :fonts="fonts"
-            style="width: 92%;"
-            @keyup="onKeyUpMessage('NN')"
-          />
-          <q-list v-if="showSuggestions" class="suggestions mention-dropdown bg-white shadow-3 rounded-borders bordered q-pa-sm scroll">
-            <q-item v-for="(user, index) in filteredUsers" :key="index" clickable @click="addMention(user,'NN')">
-              <q-item-section class="text-black">{{ user.text }}</q-item-section>
-            </q-item>
-          </q-list>
-        </div>
-        <div class="col-1">
-          <q-btn
-            icon="o_send"
-            color="primary"
-            round
-            flat
-            :loading="processing"
-            :disable="!hasContent || processing || editNoteProcessing"
-            @click="sendNote()"
-          />
-        </div>
+  <!-- Footer -->
+  <div  v-if="!props.isRequirementCenter" class="bg-white" style="position: sticky; bottom: 0; z-index: 10; border-top: 0px solid #ccc;">
+    <div class="row items-center no-wrap">
+      <div class="col-11">
+        <q-editor
+          v-model="newNote"
+          class="q-ml-lg q-mb-sm"
+          placeholder="Type your note..."
+          :dense="$q.screen.lt.md"
+          :toolbar="toolbar"
+          :fonts="fonts"
+          style="width: 92%;"
+          @keyup="onKeyUpMessage('NN')"
+        />
+        <q-list v-if="showSuggestions" class="suggestions mention-dropdown bg-white shadow-3 rounded-borders bordered q-pa-sm scroll">
+          <q-item v-for="(user, index) in filteredUsers" :key="index" clickable @click="addMention(user,'NN')">
+            <q-item-section class="text-black">{{ user.text }}</q-item-section>
+          </q-item>
+        </q-list>
+      </div>
+      <div class="col-1">
+        <q-btn
+          icon="o_send"
+          color="primary"
+          round
+          flat
+          :loading="processing"
+          :disable="!hasContent || processing || editNoteProcessing"
+          @click="sendNote()"
+        />
       </div>
     </div>
+  </div>
 </template>
 <script setup>
 import { ref, watch, computed, onMounted } from "vue";
@@ -162,7 +210,7 @@ import _ from "lodash";
 
 import commonService from "services/common.service";
 import projectService from "modules/project/projects.service";
-
+const openMenuNoteId = ref(null)
 // Props values i.e. come from query string
 const props = defineProps({
   id: { type: String, default: "" },
@@ -536,5 +584,20 @@ onMounted(async () => {
   max-width: 100%;
   max-height: 200px;
   overflow-y: auto;
+}
+/* Keep the edit toolbar visible even when editor loses focus */
+:deep(.edit-note-editor .q-editor__toolbar) {
+  display: flex !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+  height: auto !important;
+  pointer-events: auto !important;
+}
+
+/* Keep toolbar controls visible */
+:deep(.edit-note-editor .q-editor__toolbar .q-btn) {
+  display: inline-flex !important;
+  visibility: visible !important;
+  opacity: 1 !important;
 }
 </style>

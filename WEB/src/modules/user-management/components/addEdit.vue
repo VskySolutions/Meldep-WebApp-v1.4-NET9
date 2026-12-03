@@ -62,7 +62,15 @@
                 <div class="col-12 col-md-4">
                   <div class="q-mb-xs text-black">Username <span class="required">*</span></div>
                   <div>
-                    <q-input v-model="model.username" :readonly="readonlyUser!= '' ? '' : 'readonlyUser'" outlined hide-bottom-space :dense="true" maxlength="128" :error="v$.username.$error" :error-message="v$.username.$errors[0]?.$message" @blur="v$.username.$touch" />
+                    <q-input v-model="model.username"
+                      :readonly="!!props.id"
+                      outlined
+                      hide-bottom-space
+                      :dense="true" maxlength="128"
+                      :error="v$.username.$error"
+                      :error-message="v$.username.$errors[0]?.$message"
+                      @blur="v$.username.$touch"
+                    />
                   </div>
                 </div>
                 <div class="col-12 col-md-4">
@@ -153,7 +161,6 @@ const model = ref({
 });
 
 const props = defineProps({ id: { type: String, default: "" } });
-const readonlyUser = props.id ? "readonly" : "";
 const passwordValidation = computed(() => {
   const isEdit = !!props.id;
 

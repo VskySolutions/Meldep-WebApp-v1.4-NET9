@@ -527,12 +527,13 @@ namespace Vsky.Services.EmployeeLeaves
                                 .Max(es => es.StartDate)
                     )
                 )
-                .GroupBy(l => l.Employee.Id)
-                .Select(g => g
-                    .OrderBy(x => x.CreatedOnUtc)
-                    .Select(x => x.Id)
-                    .First()
-                )
+                .Select(l => l.Id)
+                //.GroupBy(l => l.Employee.Id)
+                //.Select(g => g
+                //    .OrderBy(x => x.CreatedOnUtc)
+                //    .Select(x => x.Id)
+                //    .First()
+                //)
                 .ToListAsync();
 
             if (!latestLeaveIds.Any())

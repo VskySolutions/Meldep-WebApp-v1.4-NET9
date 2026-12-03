@@ -1264,6 +1264,9 @@ namespace Vsky.Api.Controllers
                                         case "PM":
                                             worksheet.Cells[dataRowIndex, dataColIndex++].Value = line.ProjectModule?.Name ?? "N/A";
                                             break;
+                                        case "R":
+                                            worksheet.Cells[dataRowIndex, dataColIndex++].Value = line.Task?.Requirement?.Title ?? "N/A";
+                                            break;
                                         case "PT":
                                             worksheet.Cells[dataRowIndex, dataColIndex++].Value = line.Task?.Name ?? "N/A";
                                             break;

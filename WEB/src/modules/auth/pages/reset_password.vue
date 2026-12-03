@@ -42,7 +42,14 @@
                 </div>
                 <div class="col-12 q-mt-sm">
                   <div class="col-12 text-center q-mt-md">
-                    <q-btn label="Submit" type="submit" color="indigo-12" :loading="loading" style="width: 440px;" />
+                    <q-btn
+                      label="Submit"
+                      type="submit"
+                      color="indigo-12"
+                      :loading="loading"
+                      :disable="loading"
+                      style="width: 440px;"
+                    />
                   </div>
                   <div class="text-center">
                     <q-btn flat class="q-mt-md text-bold" color="indigo-12" label="Back to Login" @click="$router.push('/auth/login')" />
@@ -75,12 +82,13 @@ import useVuelidate from "@vuelidate/core";
 import { required, helpers, email, minLength } from "@vuelidate/validators";
 import authService from "modules/auth/auth.service";
 import { notifyError, notifySuccess } from "assets/utils";
-import { useRoute } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 // import commonService from "services/common.service";
 
 const isPassword = ref(true);
 const isPassword2 = ref(true);
 const loading = ref(false);
+
 const model = ref({
   email: "",
   newPassword: "",
@@ -98,23 +106,65 @@ const rules = {
 
 const v$ = useVuelidate(rules, model, { $lazy: true, $autoDirty: true });
 const route = useRoute();
+const router = useRouter();
 const userid = route.params.userid;
 const token = route.query.token;
-const submit = async () => {
-  if (await v$.value.$validate()) {
-    if (model.value.newPassword !== model.value.confirmPassword) {
-      return notifyError({ message: "New password & Confirm Password are different." });
-    }
+// const submit = async () => {
+//   if (await v$.value.$validate()) {
+//     if (model.value.newPassword !== model.value.confirmPassword) {
+//       return notifyError({ message: "New password & Confirm Password are different." });
+//     }
 
-    loading.value = true;
-    model.value.token = token;
-    authService.resetPassword(model.value).then((resp) => {
-      notifySuccess({ message: "Your password has been reset successfully. Log in with your new password." });
-    }).finally(() => {
-      loading.value = false;
-      // const router = useRouter();
-      // router.push({ name: "reset_password", params: {} });
+//     loading.value = true;
+//     model.value.token = token;
+//     authService.resetPassword(model.value).then((resp) => {
+//       notifySuccess({ message: "Your password has been reset successfully. Log in with your new password." });
+//     }).finally(() => {
+//       loading.value = false;
+//       // const router = useRouter();
+//       // router.push({ name: "reset_password", params: {} });
+//     });
+//   }
+// };
+
+const submit = async () => {
+  if (!(await v$.value.$validate())) {
+    return;
+  }
+
+  if (model.value.newPassword !== model.value.confirmPassword) {
+    return notifyError({
+      message: "New Password and Confirm Password do not match."
     });
+  }
+
+  loading.value = true;
+
+  try {
+    const payload = {
+      ...model.value,
+      userId: userid,
+      token: token
+    };
+
+    const resp = await authService.resetPassword(payload);
+
+    notifySuccess({
+      message: "Your password has been reset successfully. Please log in with your new password."
+    });
+
+    // Redirect to Login after successful password reset
+    setTimeout(() => {
+      router.replace("/auth/login");
+    }, 3000);
+
+  } catch (error) {
+    notifyError({
+      message: error?.response?.data?.message ||
+        "Unable to reset password. Please try again."
+    });
+  } finally {
+    loading.value = false;
   }
 };
 
