@@ -509,7 +509,7 @@
                     <!-- <div class="q-px-sm q-pb-sm">
                       <span class="text-primary q-mr-xs">Title:</span>
                       <span>{{ model.title }}</span>
-                    </div> -->                    
+                    </div> -->
                     <div class="q-px-sm q-pb-sm">
                       <span class="text-primary q-mr-xs">Title:</span>
                       <div
@@ -864,7 +864,7 @@
                           @submit="({ rowId, value }) => onSubmitHelpDeskDueDateFormLoader(rowId, value, refreshHelpDeskList, refreshGetHelpDesk)"
                         />
                       </div>
-                      <div v-else>                        
+                      <div v-else>
                         <span>{{ model.dueDate ? model.dueDate : '-' }}</span>
                       </div>
                     </div>
@@ -1824,13 +1824,27 @@ watch(
   { immediate: true }
 );
 
-watch(helpDeskId, (val) => {
-  if (val) {
-    getHelpDesk(val);
-    showReplyEditor.value = false;
-  }
-});
-
+// watch(helpDeskId, (val) => {
+//   if (val) {
+//     getHelpDesk(val);
+//     showReplyEditor.value = false;
+//   }
+// });
+watch(
+  helpDeskId,
+  (val) => {
+    if (val) {
+      getHelpDesk(val);
+      showReplyEditor.value = false;
+    } else {
+      model.value = {
+        ...model.value,
+        displayTicketNo: null
+      };
+    }
+  },
+  { immediate: true }
+);
 // watch(() => search.value.companyIds, (newVal) => {
 //   if (newVal && newVal.length === 1) {
 //     onSearch();

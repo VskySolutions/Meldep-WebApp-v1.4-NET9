@@ -866,6 +866,9 @@ namespace Vsky.Services.Requirements
         {
             var query = _requirementRepository.TableNoTracking.Where(x => !x.Deleted && x.Title.ToLower() == title.ToLower() && x.ProjectId == ProjectId);
 
+            if (!string.IsNullOrEmpty(ProjectModuleId))
+                query = query.Where(x => x.ProjectModuleId == ProjectModuleId);
+
             if (!string.IsNullOrEmpty(id))
                 query = query.Where(x => x.Id != id);
 

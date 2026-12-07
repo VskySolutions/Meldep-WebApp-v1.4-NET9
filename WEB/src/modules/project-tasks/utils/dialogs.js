@@ -6,6 +6,7 @@ import addNote from "modules/common/components/addNote.vue";
 
 import viewTaskLevelTimeSheet from "modules/project-tasks/components/_taskLevelTimesheets.vue";
 import copyProjectTask from "modules/project-tasks/components/_copyTaskToProject.vue";
+import CopyMoveProjectTaskDialog from "modules/project-tasks/components/_copyMoveProjectTaskToProjectModule.vue";
 import addViewFiles from "src/modules/project-tasks/components/_uploadFilesToTask.vue";
 // import siteStatusLog from "modules/sites/components/_siteModifiedLogs.vue";
 import taskStatusLog from "modules/project-tasks/components/_taskStatusLog.vue";
@@ -156,6 +157,28 @@ export function onProjectTaskMove (id, name, projectModuleId, requirementId, isM
     .onCancel(() => { activeRowId.value = id; })
     .onDismiss(() => { activeRowId.value = id; });
 }
+
+export function onProjectTaskMoveToProjectModule (id, name, projectId, projectModuleId, requirementId, isMove, refresh) {
+  activeRowId.value = id;
+  $q.dialog({
+    component: CopyMoveProjectTaskDialog,
+    componentProps: {
+      id,
+      name,
+      projectId,
+      projectModuleId,
+      requirementId,
+      isMove: isMove === "isMove",
+      isCopy: isMove !== "isMove"
+    }
+  })
+    .onOk(() => {
+      refresh && refresh();
+    })
+    .onCancel(() => { activeRowId.value = id; })
+    .onDismiss(() => { activeRowId.value = id; });
+}
+
 
 // export function onProjectTaskStatusChangeLog (id, name, columnName, refresh) {
 //   activeRowId.value = id;

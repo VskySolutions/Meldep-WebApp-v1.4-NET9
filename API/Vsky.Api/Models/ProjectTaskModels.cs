@@ -39,6 +39,7 @@ namespace Vsky.Api.Models
         public bool IsMoved { get; set; }
         public bool IsIssueConverted { get; set; }
         public bool IsRequirementConverted { get; set; }
+        public bool IncludeActivities { get; set; }
 
         public decimal SortOrder { get; set; }
         public string Flag { get; set; }
@@ -46,6 +47,7 @@ namespace Vsky.Api.Models
         public string TargetMonthStr { get; set; }
         public string Color { get; set; }
         public List<string> ProjectIds { get; set; }
+        public List<string> ProjectModuleIds { get; set; }
         public List<string> TaskIds { get; set; }
         public string IsCopyOrMove { get; set; }
         public bool IsDuplicate { get; set; }

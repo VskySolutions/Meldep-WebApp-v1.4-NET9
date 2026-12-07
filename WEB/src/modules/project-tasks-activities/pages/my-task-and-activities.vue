@@ -478,9 +478,16 @@
                         />
                       </q-td>
                       <!-- Project Module -->
-                      <q-td style="overflow-wrap: break-word; word-wrap: break-word; white-space: normal; width: 15%;" class="hoverable-cell" @click="onProjectModuleView(activityProps.row.projectModule.id)">
+                      <q-td
+                        style="overflow-wrap: break-word; word-wrap: break-word; white-space: normal; width: 15%;"
+                        class="hoverable-cell"
+                      >
                         <span
                           v-if="activityProps.row.showModuleName"
+                          @click.stop="() => {
+                            onProjectModuleView(activityProps.row.projectModule.id);
+                            setActiveRowIdInLocalStorage(activityProps.row.id);
+                          }"
                         >
                           {{ activityProps.row.projectModule.name }}
                           <q-tooltip>View Project Module</q-tooltip>
@@ -488,18 +495,33 @@
                       </q-td>
 
                       <!-- Requirement -->
-                      <q-td style="overflow-wrap: break-word; word-wrap: break-word; white-space: normal; width: 10%;" class="text-left hoverable-cell">
-                      <span
-                        v-if="activityProps.row.task.requirement.title"
-                        @click="setActiveRowIdInLocalStorage(props.row.id); $router.push({ path: '/requirement-center', state: { requirementId: activityProps.row.task.requirement?.id } })"
+                      <q-td
+                        style="overflow-wrap: break-word; word-wrap: break-word; white-space: normal; width: 10%;"
+                        class="text-left hoverable-cell"
+                      >
+                        <span
+                          v-if="activityProps.row.showRequirement && activityProps.row.task.requirement?.title"
+                          @click="setActiveRowIdInLocalStorage(activityProps.row.id);
+                          $router.push({ path: '/requirement-center', state: { requirementId: activityProps.row.task.requirement?.id } })"
                         >
                           {{ activityProps.row.task.requirement.title }}
                           <q-tooltip>Requirement Center</q-tooltip>
                         </span>
                       </q-td>
 
-                       <q-td style="overflow-wrap: break-word; word-wrap: break-word; white-space: normal; width: 5%;" class="text-right hoverable-cell">
-                        <span v-if="activityProps.row.showTaskNumber" @click="onProjectTaskView(activityProps.row.task.id, refreshProjectTaskActivityList)">
+                      <q-td
+                        style="overflow-wrap: break-word; word-wrap: break-word; white-space: normal; width: 5%;"
+                        class="text-right hoverable-cell"
+                      >
+                        <span v-if="activityProps.row.showTaskNumber"
+                          @click.stop="() => {
+                            onProjectTaskView(
+                              activityProps.row.task.id,
+                              refreshProjectTaskActivityList
+                            );
+                            setActiveRowIdInLocalStorage(activityProps.row.id);
+                          }"
+                        >
                           {{ activityProps.row.task.projectTaskNumber }}
                           <q-tooltip>View Project Task</q-tooltip>
                         </span>
@@ -511,7 +533,14 @@
                           <span style="flex: 1; word-break: break-word; white-space: normal;">
                             <!-- <span v-if="preProjectTaskName !== props.row.task.name" :set="preProjectTaskName = props.row.task.name" @click="onViewTask(props.row.task.id)"> -->
                             <span
-                              v-if="activityProps.row.showTaskNameAndIcons" @click="onProjectTaskView(activityProps.row.task.id, refreshProjectTaskActivityList)"
+                              v-if="activityProps.row.showTaskNameAndIcons"
+                              @click.stop="() => {
+                                onProjectTaskView(
+                                  activityProps.row.task.id,
+                                  refreshProjectTaskActivityList
+                                );
+                                setActiveRowIdInLocalStorage(activityProps.row.id);
+                              }"
                             >
                               {{ activityProps.row.task.name }}</span>
                               <q-tooltip>View Project Task</q-tooltip>
@@ -634,7 +663,7 @@
                       </q-td>
 
                       <!-- Activity Status -->
-                      <q-td style="width: 5%;">
+                      <q-td style="width: 5%;" class="hidden">
                         <q-select
                           v-if="!isViewer || (isViewer && activityProps.row.isEditable)"
                           v-model="activityProps.row.activityStatus.id"
@@ -767,13 +796,17 @@
                           flat
                           icon="o_more_vert"
                           color="primary"
+                          @click.stop="setActiveRowIdInLocalStorage(activityProps.row.id)"
                         >
                           <q-tooltip>More Options</q-tooltip>
                           <q-menu auto-close>
                             <q-list style="min-width: 180px">
                               <q-item
                                 v-ripple clickable
-                                @click="onProjectTaskActivityView(activityProps.row.id)"
+                                @click="() => {
+                                  setActiveRowIdInLocalStorage(activityProps.row.id);
+                                  onProjectTaskActivityView(activityProps.row.id);
+                                }"
                               >
                                 <q-item-section avatar><q-icon name="o_visibility" size="xs" /></q-item-section>
                                 <q-item-section>View</q-item-section>
@@ -781,11 +814,72 @@
                               <q-item
                                 v-if="!isViewer || (isViewer && activityProps.row.isEditable)"
                                 v-ripple clickable
-                                @click="setActiveRowIdInLocalStorage(activityProps.row.id);
-                                  onProjectTaskActivityEdit(activityProps.row.id, activityProps.row.project.id, activityProps.row.projectModule.id, activityProps.row.task.name, activityProps.row.project.name, activityProps.row.projectModule.name, true, refreshProjectTaskActivityList)"
+                                @click="() => {
+                                  setActiveRowIdInLocalStorage(activityProps.row.id);
+                                  onProjectTaskActivityEdit(
+                                    activityProps.row.id,
+                                    activityProps.row.project.id,
+                                    activityProps.row.projectModule.id,
+                                    activityProps.row.task.name,
+                                    activityProps.row.project.name,
+                                    activityProps.row.projectModule.name,
+                                    true,
+                                    refreshProjectTaskActivityList
+                                  );
+                                }"
                               >
                                 <q-item-section avatar><q-icon name="o_edit" size="xs" /></q-item-section>
                                 <q-item-section>Edit</q-item-section>
+                              </q-item>
+                              <q-item
+                                clickable
+                                @click.stop="onActivityMenuClick(activityProps.row.id)"
+                              >
+                                <q-item-section avatar>
+                                  <q-icon name="o_flag" size="xs" />
+                                </q-item-section>
+
+                                <q-item-section>
+                                  <q-item-label>Activity Status</q-item-label>
+                                </q-item-section>
+
+                                <q-menu
+                                  anchor="top right"
+                                  self="top left"
+                                  @click.stop
+                                >
+                                  <q-list style="min-width: 200px">
+                                    <q-item
+                                      v-for="status in projectTaskActivityStatusDropdown.list.value"
+                                      :key="status.value"
+                                      clickable
+                                      v-close-popup
+                                      @click.stop="() => {
+                                        setActiveRowIdInLocalStorage(activityProps.row.id);
+                                        onChangeActivityStatus(activityProps.row.id, status.value);
+                                      }"
+                                    >
+                                      <q-item-section avatar>
+                                        <q-icon
+                                          v-if="activityProps.row.activityStatus?.id === status.value"
+                                          name="o_task_alt"
+                                          color="primary"
+                                          size="xs"
+                                        />
+                                        <q-icon
+                                          v-else
+                                          name="o_radio_button_unchecked"
+                                          color="secondary"
+                                          size="xs"
+                                        />
+                                      </q-item-section>
+
+                                      <q-item-section>
+                                        {{ status.text }}
+                                      </q-item-section>
+                                    </q-item>
+                                  </q-list>
+                                </q-menu>
                               </q-item>
                               <q-item
                                 v-if="!isViewer || (isViewer && activityProps.row.isEditable)"
@@ -1054,6 +1148,7 @@ const projectActivityPagination = ref(
 const highlightedId = computed(() => activeRowId.value);
 
 function setActiveRowIdInLocalStorage(id) {
+  activeRowId.value = id;
   saveDataTableState({
     activeRowId: id
   });
@@ -1072,8 +1167,8 @@ const columns = ref([
   { name: "weekDates", label: "Week", field: row => row.weekDates.join(", "), align: "center", sortable: false },
   // { name: "task.status.dropDownValue", label: "Task Status", field: "task.status.dropDownValue", align: "left", sortable: true, style: "display: none", headerStyle: "display: none" },
   // { name: "name", label: "Activity Type", field: "name", align: "left", sortable: true },
-  { name: "assignedTo.person.firstname", label: "Owner", field: "assignedTo.person.firstname", align: "left", sortable: true },
-  { name: "activityStatus.dropDownValue", label: "Activity Status", field: "activityStatus.dropDownValue", align: "left", sortable: true }
+  { name: "assignedTo.person.firstname", label: "Owner", field: "assignedTo.person.firstname", align: "left", sortable: true }
+  // { name: "activityStatus.dropDownValue", label: "Activity Status", field: "activityStatus.dropDownValue", align: "left", sortable: true }
   // { name: "task.estimateTime", label: "Task Est. Hrs", field: "task.estimateTime", align: "left", sortable: true }
   // { name: "estimateHours", label: "Est. Hrs", field: "estimateHours", align: "right", sortable: true }
 ]);
@@ -1131,24 +1226,30 @@ const getProjectActivities = (props) => {
                 isCurrentWeek: isCurrentWeek(m.projectWeeklyPlanDates?.weekDate)
               }))
               : [],
+
             showModuleName:
-          idx === 0 ||
-          !prevActivity ||
-          prevActivity.projectModule.id !== activity.projectModule.id,
+              idx === 0 ||
+              !prevActivity ||
+              prevActivity.projectModule.id !== activity.projectModule.id,
+
+            showRequirement:
+              idx === 0 ||
+              !prevActivity ||
+              prevActivity.projectModule.id !== activity.projectModule.id ||
+              prevActivity.task.requirement?.id !== activity.task.requirement?.id,
 
             showTaskNameAndIcons:
-          idx === 0 ||
-          !prevActivity ||
-          prevActivity.projectModule.id !== activity.projectModule.id ||
-          prevActivity.task.id !== activity.task.id,
+              idx === 0 ||
+              !prevActivity ||
+              prevActivity.projectModule.id !== activity.projectModule.id ||
+              prevActivity.task.id !== activity.task.id,
 
            showTaskNumber:
-          idx === 0 ||
-          !prevActivity ||
-          prevActivity.projectModule.id !== activity.projectModule.id ||
-          prevActivity.task.projectTaskNumber !== activity.task.projectTaskNumber
+              idx === 0 ||
+              !prevActivity ||
+              prevActivity.projectModule.id !== activity.projectModule.id ||
+              prevActivity.task.projectTaskNumber !== activity.task.projectTaskNumber
           };
-
         })
       };
     });
@@ -1463,12 +1564,18 @@ const isExpanded = (projectId) => {
 // // };
 
 const handleDocumentClick = (event) => {
+  // Do not clear highlight when interacting with an action menu or popup
+  const isPopupClick = event.target.closest(
+    ".q-menu, .q-dialog, .q-popup-edit, .q-popup-proxy"
+  );
+
+  if (isPopupClick) return;
+
   const highlightElement = document.querySelector(".highlight");
-  // Check if clicked inside the highlighted row or icons
+
   if (highlightElement && !highlightElement.contains(event.target)) {
     activeRowId.value = null;
-    // const storedData = getLocalStorage(localStorageKey) || {};
-    // setLocalStorage(localStorageKey, { ...storedData, activeRowId: null });
+
     saveDataTableState({
       activeRowId: null
     });
@@ -1519,20 +1626,46 @@ const onSaveDescription = async (id, description) => {
   }
 };
 
+function onActivityMenuClick(id) {
+  activeRowId.value = id;
+  saveDataTableState({ activeRowId: id });
+}
 // onChangeActivityStatus
-function onChangeActivityStatus (id, activityStatusId) {
+// function onChangeActivityStatus (id, activityStatusId) {
+//   highlightedId.value = id;
+//   const payload = {
+//     activityIds: [id],
+//     activityStatusId
+//   };
+//   setTimeout(function () {
+//     projectActivitiesService.updateTaskActivityStatus(payload).then(resp => {
+//       notifySuccess({ message: "Activity status is saved successfully." });
+//       getProjectActivities({ pagination: pagination.value });
+//     });
+//   });
+// }
+function onChangeActivityStatus(id, activityStatusId) {
+  activeRowId.value = id;
+
   const payload = {
     activityIds: [id],
     activityStatusId
   };
-  setTimeout(function () {
-    projectActivitiesService.updateTaskActivityStatus(payload).then(resp => {
-      notifySuccess({ message: "Activity status is saved successfully." });
-      getProjectActivities({ pagination: pagination.value });
-    });
-  });
-}
 
+  projectActivitiesService.updateTaskActivityStatus(payload)
+    .then(() => {
+      notifySuccess({
+        message: "Activity status is saved successfully."
+      });
+
+      getProjectActivities({ pagination: pagination.value });
+    })
+    .catch(() => {
+      notifyError({
+        message: "Failed to save activity status."
+      });
+    });
+}
 // const ActivityIds = ref([]);
 // const multiSelectTaskActivityStatusMap = ref({});
 // const multiSelectTaskActivityActiveMap = ref({});
@@ -2057,63 +2190,95 @@ watch(() => search.value.searchText, () => {
 //   await projectModulesByProjectIdForDropdown.load(false, false, search.value.projectIds);
 // }, { immediate: true });
 
-watch(() => search.value.projectIds, async (newValue, oldValue) => {
-  search.value.projectModuleIds = [];
+watch(
+  () => search.value.projectIds,
+  async (newValue, oldValue) => {
+    if (oldValue !== undefined) {
+      search.value.projectModuleIds = [];
+      search.value.requirementIds = [];
+      search.value.projectTaskIds = [];
+    }
 
-  if (!newValue || newValue.length === 0) {
-    projectModulesByProjectIdForDropdown.list.value = [];
-    return;
+    if (!newValue?.length) {
+      projectModulesByProjectIdForDropdown.list.value = [];
+      return;
+    }
+
+    await projectModulesByProjectIdForDropdown.load(
+      false,
+      false,
+      newValue
+    );
   }
+);
 
-  await projectModulesByProjectIdForDropdown.load(
-    false,
-    false,
-    newValue
-  );
-}, { immediate: true });
+watch(
+  () => search.value.projectModuleIds,
+  async (newValue, oldValue) => {
+    if (oldValue !== undefined) {
+      search.value.requirementIds = [];
+      search.value.projectTaskIds = [];
+    }
 
-watch(() => search.value.projectModuleIds, async (newValue, oldValue) => {
-  search.value.requirementIds = [];
+    if (!newValue?.length) {
+      requirementsByProjectModuleIdForDropdown.list.value = [];
+      projectTasksByProjectIdAndModuleIdForDropdown.list.value = [];
+      return;
+    }
 
-  if (!newValue || newValue.length === 0) {
-    requirementsByProjectModuleIdForDropdown.list.value = [];
-    return;
+    await requirementsByProjectModuleIdForDropdown.load(newValue);
   }
+);
 
-  await requirementsByProjectModuleIdForDropdown.load(newValue);
+// watch(() => search.value.projectModuleIds, async (newValue, oldValue) => {
+//   search.value.projectTaskIds = [];
 
-}, { immediate: true });
+//   if(!search.value.requirementIds) {
+//     search.value.projectTaskIds = [];
+//   }
 
-watch(() => search.value.projectModuleIds, async (newValue, oldValue) => {
-  search.value.projectTaskIds = [];
+//   if (!newValue || newValue.length === 0) {
+//     projectTasksByProjectIdAndModuleIdForDropdown.list.value = [];
+//     return;
+//   }
 
-  if(!search.value.requirementIds) {
-    search.value.projectTaskIds = [];
-  }
-
-  if (!newValue || newValue.length === 0) {
-    projectTasksByProjectIdAndModuleIdForDropdown.list.value = [];
-    return;
-  }
-
-  const { projectId, projectModuleId } = convertProjectIdsAndModuleIds(search.value.projectIds, newValue);
-  await projectTasksByProjectIdAndModuleIdForDropdown.load(false, projectId, projectModuleId);
-}, { immediate: true });
+//   const { projectId, projectModuleId } = convertProjectIdsAndModuleIds(search.value.projectIds, newValue);
+//   await projectTasksByProjectIdAndModuleIdForDropdown.load(false, projectId, projectModuleId);
+// }, { immediate: true });
 
 // watch(() => search.value.requirementIds, async (newValue, oldValue) => {
 //   search.value.projectTaskIds = [];
 // }, { immediate: true });
-watch(() => search.value.requirementIds, (newValue, oldValue) => {
-  if (search.value.requirementIds?.length === 0) {
-    search.value.projectTaskIds = [];
-    return;
-  }
-  if (search.value?.requirementIds?.length === 0 || newValue === oldValue) return;
+watch(
+  () => search.value.requirementIds,
+  async (newValue, oldValue) => {
+    if (oldValue !== undefined) {
+      search.value.projectTaskIds = [];
+    }
 
-  search.value.projectTaskIds = [];
-  const { projectId, projectModuleId, requirementId } = convertProjectIdsAndModuleIds(search.value.projectIds, search.value.projectModuleIds, newValue);
-  projectTasksByProjectIdAndModuleIdForDropdown.load(search.value.isTemplate, projectId, projectModuleId, requirementId);
-}, { immediate: true });
+    if (!newValue?.length) {
+      projectTasksByProjectIdAndModuleIdForDropdown.list.value = [];
+      return;
+    }
+
+    const {
+      projectId,
+      projectModuleId,
+      requirementId
+    } = convertProjectIdsAndModuleIds(
+      search.value.projectIds,
+      search.value.projectModuleIds,
+      newValue
+    );
+
+    await projectTasksByProjectIdAndModuleIdForDropdown.load(
+      search.value.isTemplate,
+      projectId,
+      projectModuleId,
+      requirementId
+    );
+  }
+);
 
 watch(selectedField, (newVal) => {
   if (newVal) {
@@ -2159,33 +2324,78 @@ watch(
 // ----------------------------------------------------------------------------------------------------------------
 
 onMounted(async () => {
-  projectNameDropdown.load();
-  if (search.value.projectIds?.length > 0) projectModulesByProjectIdForDropdown.load(false, false, search.value.projectIds);
+  try {
+    // Load independent dropdowns
+    await Promise.all([
+      projectNameDropdown.load(),
+      activeEmployeesDropdown.load(user.siteId),
+      projectTaskActivityNameDropdown.load("Project Activities"),
+      projectTaskStatusForDropdown.load("Task Status"),
+      projectTaskActivityNameForDropdownSingleSelect.load("Project Activities"),
+      projectTaskActivityStatusDropdown.load("Activity Status")
+    ]);
 
-  // if (search.value.projectModuleIds?.length > 0) requirementsByProjectModuleIdForDropdown.load(search.value.projectModuleIds);
+    // Restore default owner if none is selected
+    if (!search.value.assignedToIds?.length) {
+      search.value.assignedToIds = [user.employeeId];
+    }
 
-  activeEmployeesDropdown.load(user.siteId);
-  projectTaskActivityNameDropdown.load("Project Activities");
-  // projectTaskActivityStatusDropdown.load("Activity Status");
-  projectTaskStatusForDropdown.load("Task Status");
-  projectTaskActivityNameForDropdownSingleSelect.load("Project Activities");
-  // Get Active/InActive and Set default to Active
-  // await projectTaskActivityActiveInActiveDropdown.load("Project Active Status");
-  // const activeValue = await projectTaskActivityActiveInActiveDropdown.getValueByLabel("Active");
+    // Load Project Modules for saved Projects
+    if (search.value.projectIds?.length) {
+      await projectModulesByProjectIdForDropdown.load(
+        false,
+        false,
+        search.value.projectIds
+      );
+    }
 
-  if (search.value.assignedToIds?.length === 0) search.value.assignedToIds = [user.employeeId];
+    // Load Requirements for saved Project Modules
+    if (search.value.projectModuleIds?.length) {
+      await requirementsByProjectModuleIdForDropdown.load(
+        search.value.projectModuleIds
+      );
+    }
 
-  await projectTaskActivityStatusDropdown.load("Activity Status");
+    // Load Tasks for saved Requirements
+    if (search.value.requirementIds?.length) {
+      const {
+        projectId,
+        projectModuleId,
+        requirementId
+      } = convertProjectIdsAndModuleIds(
+        search.value.projectIds,
+        search.value.projectModuleIds,
+        search.value.requirementIds
+      );
 
-  const activityStatus = projectTaskActivityStatusDropdown.getValuesByLabels(["New", "Open", "On Hold"]);
-  if (activityStatus.length && !search.value.activityStatusIds?.length) {
-    search.value.activityStatusIds = activityStatus;
+      await projectTasksByProjectIdAndModuleIdForDropdown.load(
+        search.value.isTemplate,
+        projectId,
+        projectModuleId,
+        requirementId
+      );
+    }
+
+    // Set default activity statuses
+    const activityStatus =
+      projectTaskActivityStatusDropdown.getValuesByLabels([
+        "New",
+        "Open",
+        "On Hold"
+      ]);
+
+    if (activityStatus.length && !search.value.activityStatusIds?.length) {
+      search.value.activityStatusIds = activityStatus;
+    }
+
+    document.addEventListener("click", handleDocumentClick);
+
+    // Fetch table only after saved filter dependencies are loaded
+    await refreshProjectTaskActivityList();
+
+  } catch (error) {
+    console.error("Error initializing task activity page:", error);
   }
-
-  // localStorage.removeItem("selectedActivityIds");
-
-  document.addEventListener("click", handleDocumentClick);
-  refreshProjectTaskActivityList();
 });
 
 </script>
