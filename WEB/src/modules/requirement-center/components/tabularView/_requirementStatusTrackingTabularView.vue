@@ -64,15 +64,13 @@
             <q-td style="width: 15%">
               {{ props.row.estimatedRemainingTime }}
             </q-td>
-
             <q-td style="width: 20%">
-              {{ props.row.scope }}
+              <div v-html="props.row.scope"></div>
             </q-td>
 
             <q-td style="width: 15%">
-              {{ props.row.roadblock }}
+              <div v-html="props.row.roadblock"></div>
             </q-td>
-
             <q-td style="width: 13%">
               {{ props.row.estimatedTimeForCompletion }}
             </q-td>
