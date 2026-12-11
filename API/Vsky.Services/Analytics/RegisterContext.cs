@@ -76,11 +76,57 @@ namespace Vsky.Services.Analytics
             return TimesheetRegisterRules.ResolveShift(PeriodValue(employee.Designations, date), out assigned);
         }
 
-        /// <summary>Nothing is expected before the joining date or after the release date.</summary>
+        /// <summary>
+        /// Nothing is expected before the joining date, after the release date, or between a release and the
+        /// rejoining that followed it. The release and the rejoining are settled by <see cref="ResolveEmployment"/>.
+        /// </summary>
         public static bool IsEmployedOn(EmployeeSnapshot employee, DateTime date)
         {
-            return !((employee.JoiningDate != null && date < employee.JoiningDate.Value.Date)
-                || (employee.ReleaseDate != null && date > employee.ReleaseDate.Value.Date));
+            if (employee.JoiningDate != null && date < employee.JoiningDate.Value.Date) return false;
+            if (employee.ReleaseDate != null && date > employee.ReleaseDate.Value.Date) return false;
+
+            return employee.RejoinDate == null
+                || date >= employee.RejoinDate.Value.Date
+                || employee.ReleasedBeforeRejoin == null
+                || date <= employee.ReleasedBeforeRejoin.Value.Date;
+        }
+
+        /// <summary>
+        /// Settles the employment period from the latest Employment Status record, because an employee can have
+        /// several (left, then rejoined) and the release date on the employee record is not always kept in step:
+        /// <list type="bullet">
+        /// <item>latest record is Ex-Employee: its end date is the last day (the employee record's release date when it has none);</item>
+        /// <item>latest record is any other status and starts after the release date: the employee rejoined on its
+        /// start date, so the release date only closes the earlier spell and the days in between are not employed;</item>
+        /// <item>otherwise, and when there is no status record: the joining and release dates stand as entered.</item>
+        /// </list>
+        /// </summary>
+        public static void ResolveEmployment(EmployeeSnapshot employee)
+        {
+            var latest = LatestRecord(employee.Statuses);
+            if (latest == null) return;
+
+            if (TimesheetRegisterRules.IsExEmployee(latest.Value))
+            {
+                employee.ReleaseDate = latest.EndDate ?? employee.ReleaseDate;
+                return;
+            }
+
+            if (employee.ReleaseDate != null && latest.StartDate != null && latest.StartDate.Value.Date > employee.ReleaseDate.Value.Date)
+            {
+                employee.ReleasedBeforeRejoin = employee.ReleaseDate;
+                employee.RejoinDate = latest.StartDate;
+                employee.ReleaseDate = null;
+            }
+        }
+
+        /// <summary>The latest record of a history: the latest start date, then the most recently created.</summary>
+        public static PeriodSnapshot LatestRecord(List<PeriodSnapshot> rows)
+        {
+            return rows?
+                .OrderByDescending(r => r.StartDate ?? DateTime.MinValue)
+                .ThenByDescending(r => r.CreatedOnUtc ?? DateTime.MinValue)
+                .FirstOrDefault();
         }
 
         /// <summary>
@@ -311,9 +357,23 @@ namespace Vsky.Services.Analytics
                             EndDate = t.EndDate,
                             CreatedOnUtc = t.CreatedOnUtc
                         })
+                        .ToList(),
+                    Statuses = e.EmployeeStatuses
+                        .Where(s => !s.Deleted)
+                        .Select(s => new PeriodSnapshot
+                        {
+                            Value = s.Status != null ? s.Status.DropDownValue : null,
+                            StartDate = s.StartDate,
+                            EndDate = s.EndDate,
+                            CreatedOnUtc = s.CreatedOnUtc
+                        })
                         .ToList()
                 })
                 .ToListAsync();
+
+            // An employee can have several Employment Status records; the latest one settles the employment period.
+            foreach (var employee in employees)
+                RegisterContext.ResolveEmployment(employee);
 
             employees = employees
                 .OrderBy(e => e.FirstName ?? string.Empty)
@@ -446,7 +506,18 @@ namespace Vsky.Services.Analytics
         public string LastName { get; set; }
         public string Email { get; set; }
         public DateTime? JoiningDate { get; set; }
+
+        /// <summary>The last day of employment; null while employed. Loaded from the employee record, then settled by RegisterContext.ResolveEmployment.</summary>
         public DateTime? ReleaseDate { get; set; }
+
+        /// <summary>Set when the employee left and came back: the day the latest Employment Status record starts.</summary>
+        public DateTime? RejoinDate { get; set; }
+
+        /// <summary>Set with <see cref="RejoinDate"/>: the last day of the spell before it.</summary>
+        public DateTime? ReleasedBeforeRejoin { get; set; }
+
+        /// <summary>Employment Status records (Value = the status, e.g. Current, Ex-Employee).</summary>
+        public List<PeriodSnapshot> Statuses { get; set; } = new List<PeriodSnapshot>();
         public List<PeriodSnapshot> Designations { get; set; } = new List<PeriodSnapshot>();
         public List<PeriodSnapshot> Departments { get; set; } = new List<PeriodSnapshot>();
         public List<PeriodSnapshot> EmploymentTypes { get; set; } = new List<PeriodSnapshot>();

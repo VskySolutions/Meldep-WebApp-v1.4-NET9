@@ -23,7 +23,9 @@
       <p>
         It lists the site's <b>active employees that have a department record</b>. Client contacts are stored
         as employees too but belong to no department, so they never appear here. Days before an employee's
-        joining date or after the release date stay blank.
+        joining date or after the release date stay blank. For an employee who left and rejoined, the latest
+        Employment Status record decides: the days from its start date count again, and only the gap in between
+        stays blank.
       </p>
       <p>
         It is read-only. Time-ins and Movement Register entries are still made by the employees from their
@@ -259,7 +261,7 @@ const actions = {
   Leave: "Nothing, unless the leave itself is wrong.",
   Holiday: "Nothing.",
   Future: "Nothing.",
-  NotEmployed: "Nothing; check joining or release dates if the blank is unexpected."
+  NotEmployed: "Nothing; check the joining and release dates and the latest Employment Status record if the blank is unexpected."
 };
 
 const fullDayText = computed(() => fmtMinutes(props.rules?.fullDayMinutes ?? 480));

@@ -50,6 +50,15 @@ namespace Vsky.Services.Analytics
 
         public const string FullDayLeaveKind = "Full";
 
+        /// <summary>The "Employee Status" dropdown value of an employee who has left. Every other value counts as employed.</summary>
+        public const string ExEmployeeStatus = "Ex-Employee";
+
+        /// <summary>True when an Employment Status record says the employee has left.</summary>
+        public static bool IsExEmployee(string status)
+        {
+            return string.Equals(status?.Trim(), ExEmployeeStatus, StringComparison.OrdinalIgnoreCase);
+        }
+
         public static ShiftWindow DefaultShift => Shifts.First(s => s.Name == DefaultShiftName);
 
         /// <summary>"  shift   1 " → "shift 1"; null/blank → null.</summary>
