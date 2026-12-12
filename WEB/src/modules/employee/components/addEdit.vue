@@ -1681,39 +1681,25 @@ const editingOrgLocRowrules = {
 // ----------------------------------------------------------------------------------------------------------------
 // Custom Functions
 // ----------------------------------------------------------------------------------------------------------------
-
-function calculateTypeDuration () {
-  const { startDateStr, endDateStr } = editingRow.value;
-
+function getDuration (startDateStr, endDateStr) {
   if (!startDateStr) {
-    editingRow.value.duration = "0 month";
-    return;
+    return "0 month";
   }
 
-  if (!endDateStr) {
-    editingRow.value.duration = "0 month";
-    return;
-  }
-
-  // Parse dates
   const startDate = new Date(startDateStr);
-  const endDate = new Date(endDateStr);
+  const endDate = endDateStr ? new Date(endDateStr) : new Date();
 
   if (isNaN(startDate.getTime()) || isNaN(endDate.getTime())) {
-    editingRow.value.duration = "Invalid date";
-    return;
+    return "Invalid date";
   }
 
-  // Validate date range
   if (endDate < startDate) {
-    editingRow.value.duration = 'Invalid date range';
-    return;
+    return "Invalid date range";
   }
 
   let years = endDate.getFullYear() - startDate.getFullYear();
   let months = endDate.getMonth() - startDate.getMonth();
 
-  // Adjust for incomplete month
   if (endDate.getDate() < startDate.getDate()) {
     months--;
   }
@@ -1723,227 +1709,138 @@ function calculateTypeDuration () {
     months += 12;
   }
 
-  // Construct the duration string
   const yearPart = years > 0
-    ? `${years} ${years === 1 ? 'year' : 'years'}`
-    : '';
+    ? `${years} ${years === 1 ? "year" : "years"}`
+    : "";
 
   const monthPart = months > 0
-    ? `${months} ${months === 1 ? 'month' : 'months'}`
-    : '';
+    ? `${months} ${months === 1 ? "month" : "months"}`
+    : "";
 
-  editingRow.value.duration =
-    yearPart && monthPart ? `${yearPart}, ${monthPart}` : yearPart || monthPart || "0 month";
+  return yearPart && monthPart
+    ? `${yearPart}, ${monthPart}`
+    : yearPart || monthPart || "0 month";
 }
+
+// function calculateTypeDuration () {
+//   const { startDateStr, endDateStr } = editingRow.value;
+
+//   if (!startDateStr) {
+//     editingRow.value.duration = "0 month";
+//     return;
+//   }
+
+//   if (!endDateStr) {
+//     editingRow.value.duration = "0 month";
+//     return;
+//   }
+
+//   // Parse dates
+//   const startDate = new Date(startDateStr);
+//   const endDate = new Date(endDateStr);
+
+//   if (isNaN(startDate.getTime()) || isNaN(endDate.getTime())) {
+//     editingRow.value.duration = "Invalid date";
+//     return;
+//   }
+
+//   // Validate date range
+//   if (endDate < startDate) {
+//     editingRow.value.duration = 'Invalid date range';
+//     return;
+//   }
+
+//   let years = endDate.getFullYear() - startDate.getFullYear();
+//   let months = endDate.getMonth() - startDate.getMonth();
+
+//   // Adjust for incomplete month
+//   if (endDate.getDate() < startDate.getDate()) {
+//     months--;
+//   }
+
+//   if (months < 0) {
+//     years--;
+//     months += 12;
+//   }
+
+//   // Construct the duration string
+//   const yearPart = years > 0
+//     ? `${years} ${years === 1 ? 'year' : 'years'}`
+//     : '';
+
+//   const monthPart = months > 0
+//     ? `${months} ${months === 1 ? 'month' : 'months'}`
+//     : '';
+
+//   editingRow.value.duration =
+//     yearPart && monthPart ? `${yearPart}, ${monthPart}` : yearPart || monthPart || "0 month";
+// }
 
 // function calculateStatusDuration () {
 //   const { statusStartDateStr, statusEndDateStr } = editingStatusRow.value;
 
-//   if (!statusStartDateStr) return;
-//   const startDate = new Date(statusStartDateStr);
+//   if (!statusStartDateStr) {
+//     editingStatusRow.value.duration = "0 month";
+//     return;
+//   }
 
 //   if (!statusEndDateStr) {
 //     editingStatusRow.value.duration = "0 month";
 //     return;
 //   }
 
+//   const startDate = new Date(statusStartDateStr);
 //   const endDate = new Date(statusEndDateStr);
 
-//   if (isNaN(startDate) || isNaN(endDate)) {
+//   if (isNaN(startDate.getTime()) || isNaN(endDate.getTime())) {
 //     editingStatusRow.value.duration = "Invalid date";
 //     return;
 //   }
 
-//   const startYear = startDate.getFullYear();
-//   const startMonth = startDate.getMonth();
-//   const endYear = endDate.getFullYear();
-//   const endMonth = endDate.getMonth();
+//   let years = endDate.getFullYear() - startDate.getFullYear();
+//   let months = endDate.getMonth() - startDate.getMonth();
 
-//   // Calculate the difference in months and years
-//   let years = endYear - startYear;
-//   let months = endMonth - startMonth;
+//   // Adjust for incomplete month
+//   if (endDate.getDate() < startDate.getDate()) {
+//     months--;
+//   }
 
 //   if (months < 0) {
-//     years -= 1;
+//      years--;
 //     months += 12;
 //   }
 
 //   // Construct the duration string
-//   const yearPart = years > 0 ? `${years} year` : "";
-//   const monthPart = months > 0 ? `${months} month` : "";
+//   const yearPart = years > 0
+//     ? `${years} ${years === 1 ? 'year' : 'years'}`
+//     : '';
+
+//   const monthPart = months > 0
+//     ? `${months} ${months === 1 ? 'month' : 'months'}`
+//     : '';
 
 //   editingStatusRow.value.duration =
 //     yearPart && monthPart ? `${yearPart}, ${monthPart}` : yearPart || monthPart || "0 month";
 // }
 
-function calculateStatusDuration () {
-  const { statusStartDateStr, statusEndDateStr } = editingStatusRow.value;
+// function calculateDepartmentDuration () {
+//   const { departmentStartDateStr, departmentEndDateStr } = editingDeptRow.value;
 
-  if (!statusStartDateStr) {
-    editingStatusRow.value.duration = "0 month";
-    return;
-  }
-
-  if (!statusEndDateStr) {
-    editingStatusRow.value.duration = "0 month";
-    return;
-  }
-
-  const startDate = new Date(statusStartDateStr);
-  const endDate = new Date(statusEndDateStr);
-
-  if (isNaN(startDate.getTime()) || isNaN(endDate.getTime())) {
-    editingStatusRow.value.duration = "Invalid date";
-    return;
-  }
-
-  let years = endDate.getFullYear() - startDate.getFullYear();
-  let months = endDate.getMonth() - startDate.getMonth();
-
-  // Adjust for incomplete month
-  if (endDate.getDate() < startDate.getDate()) {
-    months--;
-  }
-
-  if (months < 0) {
-     years--;
-    months += 12;
-  }
-
-  // Construct the duration string
-  const yearPart = years > 0
-    ? `${years} ${years === 1 ? 'year' : 'years'}`
-    : '';
-
-  const monthPart = months > 0
-    ? `${months} ${months === 1 ? 'month' : 'months'}`
-    : '';
-
-  editingStatusRow.value.duration =
-    yearPart && monthPart ? `${yearPart}, ${monthPart}` : yearPart || monthPart || "0 month";
-}
-
-function calculateDepartmentDuration () {
-  const { departmentStartDateStr, departmentEndDateStr } = editingDeptRow.value;
-
-  if (!departmentStartDateStr) {
-    editingDeptRow.value.duration = "0 month";
-    return;
-  }
-
-  if (!departmentEndDateStr) {
-    editingDeptRow.value.duration = "0 month";
-    return;
-  }
-
-  const startDate = new Date(departmentStartDateStr);
-  const endDate = new Date(departmentEndDateStr);
-
-  if (isNaN(startDate.getTime()) || isNaN(endDate.getTime())) {
-    editingDeptRow.value.duration = "Invalid date";
-    return;
-  }
-
-  // Calculate the difference in months and years
-  let years = endDate.getFullYear() - startDate.getFullYear();
-  let months = endDate.getMonth() - startDate.getMonth();
-
-  // Adjust for incomplete month
-  if (endDate.getDate() < startDate.getDate()) {
-    months--;
-  }
-
-  if (months < 0) {
-    years --;
-    months += 12;
-  }
-
-  // Construct the duration string
-  const yearPart = years > 0
-    ? `${years} ${years === 1 ? 'year' : 'years'}`
-    : '';
-
-  const monthPart = months > 0
-    ? `${months} ${months === 1 ? 'month' : 'months'}`
-    : '';
-
-  editingDeptRow.value.duration =
-    yearPart && monthPart ? `${yearPart}, ${monthPart}` : yearPart || monthPart || "0 month";
-}
-
-function calculateDesignationDuration () {
-  const { designationStartDateStr, designationEndDateStr } = editingDesgRow.value;
-
-  if (!designationStartDateStr) {
-    editingDesgRow.value.duration = "0 month";
-    return;
-  }
-
-  if (!designationEndDateStr) {
-    editingDesgRow.value.duration = "0 month";
-    return;
-  }
-
-  // Parse dates
-  const startDate = new Date(designationStartDateStr);
-  const endDate = new Date(designationEndDateStr);
-
-  if (isNaN(startDate.getTime()) || isNaN(endDate.getTime())) {
-    editingDesgRow.value.duration = "Invalid date";
-    return;
-  }
-
-  // Validate date range
-  if (endDate < startDate) {
-    editingDesgRow.value.duration = 'Invalid date range';
-    return;
-  }
-
-  let years = endDate.getFullYear() - startDate.getFullYear();
-  let months = endDate.getMonth() - startDate.getMonth();
-
-  // Adjust for incomplete month
-  if (endDate.getDate() < startDate.getDate()) {
-    months--;
-  }
-
-  if (months < 0) {
-    years--;
-    months += 12;
-  }
-
-  // Construct the duration string
-  const yearPart = years > 0
-    ? `${years} ${years === 1 ? 'year' : 'years'}`
-    : '';
-
-  const monthPart = months > 0
-    ? `${months} ${months === 1 ? 'month' : 'months'}`
-    : '';
-
-  editingDesgRow.value.duration =
-    yearPart && monthPart ? `${yearPart}, ${monthPart}` : yearPart || monthPart || "0 month";
-}
-
-// function calculateDesignationDuration () {
-//   const { designationStartDateStr, designationEndDateStr } = editingDesgRow.value;
-
-//   if (!designationStartDateStr) {
-//     editingDesgRow.value.duration = "0 month";
+//   if (!departmentStartDateStr) {
+//     editingDeptRow.value.duration = "0 month";
 //     return;
 //   }
 
-//   // If end date is null/empty → duration = 0 month
-//   if (!designationEndDateStr) {
-//     editingDesgRow.value.duration = "0 month";
+//   if (!departmentEndDateStr) {
+//     editingDeptRow.value.duration = "0 month";
 //     return;
 //   }
 
-//   const startDate = new Date(designationStartDateStr);
-//   const endDate = new Date(designationEndDateStr); // Use today's date if designationEndDateStr is null
+//   const startDate = new Date(departmentStartDateStr);
+//   const endDate = new Date(departmentEndDateStr);
 
 //   if (isNaN(startDate.getTime()) || isNaN(endDate.getTime())) {
-//     editingDesgRow.value.duration = "Invalid date";
+//     editingDeptRow.value.duration = "Invalid date";
 //     return;
 //   }
 
@@ -1970,56 +1867,151 @@ function calculateDesignationDuration () {
 //     ? `${months} ${months === 1 ? 'month' : 'months'}`
 //     : '';
 
+//   editingDeptRow.value.duration =
+//     yearPart && monthPart ? `${yearPart}, ${monthPart}` : yearPart || monthPart || "0 month";
+// }
+
+// function calculateDesignationDuration () {
+//   const { designationStartDateStr, designationEndDateStr } = editingDesgRow.value;
+
+//   if (!designationStartDateStr) {
+//     editingDesgRow.value.duration = "0 month";
+//     return;
+//   }
+
+//   if (!designationEndDateStr) {
+//     editingDesgRow.value.duration = "0 month";
+//     return;
+//   }
+
+//   // Parse dates
+//   const startDate = new Date(designationStartDateStr);
+//   const endDate = new Date(designationEndDateStr);
+
+//   if (isNaN(startDate.getTime()) || isNaN(endDate.getTime())) {
+//     editingDesgRow.value.duration = "Invalid date";
+//     return;
+//   }
+
+//   // Validate date range
+//   if (endDate < startDate) {
+//     editingDesgRow.value.duration = 'Invalid date range';
+//     return;
+//   }
+
+//   let years = endDate.getFullYear() - startDate.getFullYear();
+//   let months = endDate.getMonth() - startDate.getMonth();
+
+//   // Adjust for incomplete month
+//   if (endDate.getDate() < startDate.getDate()) {
+//     months--;
+//   }
+
+//   if (months < 0) {
+//     years--;
+//     months += 12;
+//   }
+
+//   // Construct the duration string
+//   const yearPart = years > 0
+//     ? `${years} ${years === 1 ? 'year' : 'years'}`
+//     : '';
+
+//   const monthPart = months > 0
+//     ? `${months} ${months === 1 ? 'month' : 'months'}`
+//     : '';
+
 //   editingDesgRow.value.duration =
 //     yearPart && monthPart ? `${yearPart}, ${monthPart}` : yearPart || monthPart || "0 month";
 // }
 
+// function calculateOrgLocationDuration () {
+//   const { orgLocationStartDateStr, orgLocationEndDateStr } = editingOrgLocRow.value;
+
+//   if (!orgLocationStartDateStr) {
+//     editingOrgLocRow.value.duration = "0 month";
+//     return;
+//   }
+
+//   if (!orgLocationEndDateStr) {
+//     editingOrgLocRow.value.duration = "0 month";
+//     return;
+//   }
+
+//   const startDate = new Date(orgLocationStartDateStr);
+//   const endDate = new Date(orgLocationEndDateStr);
+
+//   if (isNaN(startDate.getTime()) || isNaN(endDate.getTime())) {
+//     editingOrgLocRow.value.duration = "Invalid date";
+//     return;
+//   }
+
+//   // Calculate the difference in months and years
+//   let years = endDate.getFullYear() - startDate.getFullYear();
+//   let months = endDate.getMonth() - startDate.getMonth();
+
+//   // Adjust for incomplete month
+//   if (endDate.getDate() < startDate.getDate()) {
+//     months--;
+//   }
+
+//   if (months < 0) {
+//     years --;
+//     months += 12;
+//   }
+
+//   // Construct the duration string
+//   const yearPart = years > 0
+//     ? `${years} ${years === 1 ? 'year' : 'years'}`
+//     : '';
+
+//   const monthPart = months > 0
+//     ? `${months} ${months === 1 ? 'month' : 'months'}`
+//     : '';
+
+//   editingOrgLocRow.value.duration =
+//     yearPart && monthPart ? `${yearPart}, ${monthPart}` : yearPart || monthPart || "0 month";
+// }
+function calculateTypeDuration () {
+  const { startDateStr, endDateStr } = editingRow.value;
+
+  editingRow.value.duration = getDuration(startDateStr, endDateStr);
+}
+
+function calculateStatusDuration () {
+  const { statusStartDateStr, statusEndDateStr } = editingStatusRow.value;
+
+  editingStatusRow.value.duration = getDuration(
+    statusStartDateStr,
+    statusEndDateStr
+  );
+}
+
+function calculateDepartmentDuration () {
+  const { departmentStartDateStr, departmentEndDateStr } = editingDeptRow.value;
+
+  editingDeptRow.value.duration = getDuration(
+    departmentStartDateStr,
+    departmentEndDateStr
+  );
+}
+
+function calculateDesignationDuration () {
+  const { designationStartDateStr, designationEndDateStr } = editingDesgRow.value;
+
+  editingDesgRow.value.duration = getDuration(
+    designationStartDateStr,
+    designationEndDateStr
+  );
+}
+
 function calculateOrgLocationDuration () {
   const { orgLocationStartDateStr, orgLocationEndDateStr } = editingOrgLocRow.value;
 
-  if (!orgLocationStartDateStr) {
-    editingOrgLocRow.value.duration = "0 month";
-    return;
-  }
-
-  if (!orgLocationEndDateStr) {
-    editingOrgLocRow.value.duration = "0 month";
-    return;
-  }
-
-  const startDate = new Date(orgLocationStartDateStr);
-  const endDate = new Date(orgLocationEndDateStr);
-
-  if (isNaN(startDate.getTime()) || isNaN(endDate.getTime())) {
-    editingOrgLocRow.value.duration = "Invalid date";
-    return;
-  }
-
-  // Calculate the difference in months and years
-  let years = endDate.getFullYear() - startDate.getFullYear();
-  let months = endDate.getMonth() - startDate.getMonth();
-
-  // Adjust for incomplete month
-  if (endDate.getDate() < startDate.getDate()) {
-    months--;
-  }
-
-  if (months < 0) {
-    years --;
-    months += 12;
-  }
-
-  // Construct the duration string
-  const yearPart = years > 0
-    ? `${years} ${years === 1 ? 'year' : 'years'}`
-    : '';
-
-  const monthPart = months > 0
-    ? `${months} ${months === 1 ? 'month' : 'months'}`
-    : '';
-
-  editingOrgLocRow.value.duration =
-    yearPart && monthPart ? `${yearPart}, ${monthPart}` : yearPart || monthPart || "0 month";
+  editingOrgLocRow.value.duration = getDuration(
+    orgLocationStartDateStr,
+    orgLocationEndDateStr
+  );
 }
 
 const editingStatusRowV$ = useVuelidate(editingStatusRowrules, editingStatusRow, { $lazy: true, $autoDirty: true });
@@ -2093,6 +2085,70 @@ let crtaddrv$ = useVuelidate(crtaddrrules, currentaddrmodel, { $lazy: true, $aut
 // ----------------------------------------------------------------------------------------------------------------
 // Get Employee details
 // ----------------------------------------------------------------------------------------------------------------
+function parseDate (value) {
+  if (!value) return null;
+
+  if (value instanceof Date) {
+    return Number.isNaN(value.getTime()) ? null : value;
+  }
+
+  const dateParts = String(value).split("/");
+
+  if (dateParts.length === 3) {
+    const [month, day, year] = dateParts.map(Number);
+    const date = new Date(year, month - 1, day);
+
+    if (
+      date.getFullYear() !== year ||
+      date.getMonth() !== month - 1 ||
+      date.getDate() !== day
+    ) {
+      return null;
+    }
+
+    return date;
+  }
+
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+function calculateDuration (startDateValue, endDateValue = null) {
+  const startDate = parseDate(startDateValue);
+  const endDate = endDateValue ? parseDate(endDateValue) : new Date();
+
+  if (!startDate || !endDate) {
+    return "Invalid date";
+  }
+
+  if (endDate < startDate) {
+    return "Invalid date range";
+  }
+
+  let years = endDate.getFullYear() - startDate.getFullYear();
+  let months = endDate.getMonth() - startDate.getMonth();
+
+  if (endDate.getDate() < startDate.getDate()) {
+    months--;
+  }
+
+  if (months < 0) {
+    years--;
+    months += 12;
+  }
+
+  const yearPart = years > 0
+    ? `${years} ${years === 1 ? "year" : "years"}`
+    : "";
+
+  const monthPart = months > 0
+    ? `${months} ${months === 1 ? "month" : "months"}`
+    : "";
+
+  return yearPart && monthPart
+    ? `${yearPart}, ${monthPart}`
+    : yearPart || monthPart || "0 month";
+}
 
 const getEmployee = (employeeId) => {
   employeesService.getEmployee(employeeId).then((resp) => {
@@ -2112,36 +2168,53 @@ const getEmployee = (employeeId) => {
       ...item,
       departmentStartDateStr: item.startDate,
       departmentEndDateStr: item.endDate,
+      duration: item.endDate
+        ? item.duration
+        : calculateDuration(item.startDate),
       editing: false,
       flag: "Edit"
     }));
+
     desgRows.value = resp.employeeDesignation.map(item => ({
       ...item,
       designationStartDateStr: item.startDate,
       designationEndDateStr: item.endDate,
+      duration: item.endDate
+        ? item.duration
+        : calculateDuration(item.startDate),
       editing: false,
       flag: "Edit"
     }));
+
     statusRows.value = resp.employeeStatuses.map(item => ({
       ...item,
       statusStartDateStr: item.startDate,
       statusEndDateStr: item.endDate,
+      duration: item.endDate
+        ? item.duration
+        : calculateDuration(item.startDate),
       editing: false,
       flag: "Edit"
     }));
-    rows.value = resp.employeeType
-      .map(item => ({
-        ...item,
-        startDateStr: item.startDate,
-        endDateStr: item.endDate,
-        editing: false,
-        flag: "Edit"
-      }));
+
+    rows.value = resp.employeeType.map(item => ({
+      ...item,
+      startDateStr: item.startDate,
+      endDateStr: item.endDate,
+      duration: item.endDate
+        ? item.duration
+        : calculateDuration(item.startDate),
+      editing: false,
+      flag: "Edit"
+    }));
 
     orglocRows.value = resp.employeeOrgLocation.map(item => ({
       ...item,
       orgLocationStartDateStr: item.startDate,
       orgLocationEndDateStr: item.endDate,
+      duration: item.endDate
+        ? item.duration
+        : calculateDuration(item.startDate),
       editing: false,
       flag: "Edit"
     }));

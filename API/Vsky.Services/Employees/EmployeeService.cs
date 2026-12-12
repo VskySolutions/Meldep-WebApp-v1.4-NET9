@@ -64,6 +64,9 @@ namespace Vsky.Services.Employees
             List<string> orgLocationIds,
             string employeeStatus,
             string AllStatusId,
+            string employeeStatusId,
+            DateTime? statusStartDate,
+            DateTime? statusEndDate,
             string sortBy,
             bool descending,
             int page = 1,
@@ -109,7 +112,22 @@ namespace Vsky.Services.Employees
             if (orgLocationIds != null && orgLocationIds.Any())
                 query = query.Where(x => x.EmployeeOrgLocation.Any(m => orgLocationIds.Contains(m.OrgLocationId)));
 
-
+            if (employeeStatusId != null && employeeStatusId.Any())
+            {
+                query = query.Where(x => x.EmployeeStatuses.Any(m =>
+                    !m.Deleted &&
+                    employeeStatusId.Contains(m.EmployeeStatusId) &&
+                    m.EndDate == null
+                ));
+            }
+            //Search by FromDate and Todate
+            if (statusStartDate != null || statusEndDate != null)
+            {
+                query = query.Where(x => x.EmployeeStatuses.Any(m =>
+                    (statusStartDate == null || m.StartDate >= statusStartDate) &&
+                    (statusEndDate == null || m.EndDate == null || m.EndDate >= statusEndDate)
+                ));
+            }
 
             if (!string.IsNullOrWhiteSpace(sortBy))
             {

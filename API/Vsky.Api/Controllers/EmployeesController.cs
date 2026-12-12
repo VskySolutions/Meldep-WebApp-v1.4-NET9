@@ -100,6 +100,11 @@ namespace Vsky.Api.Controllers
                 var LoggedUserId = User.GetLoggedInUserId<string>();
                 var SiteId = _globalVariable.SiteId;
 
+                var allEmployeeStatus = _commonService.GetDrownValueIdByTypeandValue(SiteId, "Employee Status", "All");
+                if (searchModel.EmployeeStatusId == allEmployeeStatus)
+                {
+                    searchModel.EmployeeStatusId = null;
+                }
 
                 // Fetch a list of employees on search criteria (name, sorting, pagination)
                 var list = _employeeService.GetAllEmployees(
@@ -114,6 +119,9 @@ namespace Vsky.Api.Controllers
                     searchModel.OrgLocationIds,
                     searchModel.EmployeeStatus,
                     searchModel.AllStatusId,
+                    searchModel.EmployeeStatusId,
+                    searchModel.StatusStartDate,
+                    searchModel.StatusEndDate,
                     searchModel.SortBy,
                     searchModel.Descending,
                     searchModel.Page,

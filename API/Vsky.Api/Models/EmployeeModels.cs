@@ -84,7 +84,10 @@ namespace Vsky.Api.Models
         public string EmployeeCode { get; set; }
         public string PrimaryEmailAddress { get; set; }
         public string AllStatusId { get; set; }
+        public DateTime? StatusStartDate { get; set; }
+        public DateTime? StatusEndDate { get; set; }
         public string SearchText { get; set; }
+        public string EmployeeStatusId { get; set; }
 
     }
     public record EmployeeListModel : BasePagedListModel<EmployeeModel>

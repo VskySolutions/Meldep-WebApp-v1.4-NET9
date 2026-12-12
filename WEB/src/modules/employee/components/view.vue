@@ -390,9 +390,71 @@ const model = ref({
   }
 });
 
-onMounted(() => {
-  getEmployee();
-});
+function parseDate (value) {
+  if (!value) return null;
+
+  if (value instanceof Date) {
+    return Number.isNaN(value.getTime()) ? null : value;
+  }
+
+  const dateParts = String(value).split("/");
+
+  if (dateParts.length === 3) {
+    const [month, day, year] = dateParts.map(Number);
+    const date = new Date(year, month - 1, day);
+
+    if (
+      date.getFullYear() !== year ||
+      date.getMonth() !== month - 1 ||
+      date.getDate() !== day
+    ) {
+      return null;
+    }
+
+    return date;
+  }
+
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+function calculateDuration (startDateValue, endDateValue = null) {
+  const startDate = parseDate(startDateValue);
+  const endDate = endDateValue ? parseDate(endDateValue) : new Date();
+
+  if (!startDate || !endDate) {
+    return "Invalid date";
+  }
+
+  if (endDate < startDate) {
+    return "Invalid date range";
+  }
+
+  let years = endDate.getFullYear() - startDate.getFullYear();
+  let months = endDate.getMonth() - startDate.getMonth();
+
+  if (endDate.getDate() < startDate.getDate()) {
+    months--;
+  }
+
+  if (months < 0) {
+    years--;
+    months += 12;
+  }
+
+  const yearPart = years > 0
+    ? `${years} ${years === 1 ? "year" : "years"}`
+    : "";
+
+  const monthPart = months > 0
+    ? `${months} ${months === 1 ? "month" : "months"}`
+    : "";
+
+  return yearPart && monthPart
+    ? `${yearPart}, ${monthPart}`
+    : yearPart || monthPart || "0 month";
+}
+
 // get person details on edit mode
 const getEmployee = () => {
   employeesService.getEmployee(props.id).then((resp) => {
@@ -406,7 +468,9 @@ const getEmployee = () => {
       employeeType: item.employeeTypeDropdown.dropDownValue,
       startDateStr: item.startDate,
       endDateStr: item.endDate,
-      duration: item.duration,
+      duration: item.endDate
+        ? item.duration
+        : calculateDuration(item.startDate),
       note: item.note
     }));
     statusRows.value = resp.employeeStatuses.map(item => ({
@@ -414,7 +478,9 @@ const getEmployee = () => {
       employeeStatuses: item.status.dropDownValue,
       statusStartDateStr: item.startDate,
       statusEndDateStr: item.endDate,
-      duration: item.duration,
+      duration: item.endDate
+        ? item.duration
+        : calculateDuration(item.startDate),
       note: item.note
     }));
     deptRows.value = resp.employeeDepartment.map(item => ({
@@ -422,7 +488,9 @@ const getEmployee = () => {
       employeeDepartment: item.department.name,
       departmentStartDateStr: item.startDate,
       departmentEndDateStr: item.endDate,
-      duration: item.duration,
+      duration: item.endDate
+        ? item.duration
+        : calculateDuration(item.startDate),
       note: item.note,
       editing: false,
       flag: "Edit"
@@ -434,7 +502,9 @@ const getEmployee = () => {
       employeeLeaveApprover: item.leaveApprover.person.fullName,
       designationStartDateStr: item.startDate,
       designationEndDateStr: item.endDate,
-      duration: item.duration,
+      duration: item.endDate
+        ? item.duration
+        : calculateDuration(item.startDate),
       note: item.note,
       editing: false,
       flag: "Edit"
@@ -444,7 +514,9 @@ const getEmployee = () => {
       employeeOrgLocation: item.orgLocation.dropDownValue,
       orgLocationStartDateStr: item.startDate,
       orgLocationEndDateStr: item.endDate,
-      duration: item.duration,
+      duration: item.endDate
+        ? item.duration
+        : calculateDuration(item.startDate),
       note: item.note,
       editing: false,
       flag: "Edit"
@@ -454,6 +526,9 @@ const getEmployee = () => {
   });
 };
 
+onMounted(() => {
+  getEmployee();
+});
 </script>
 
 <style>

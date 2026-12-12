@@ -36,12 +36,11 @@
                     <q-card class="q-pa-sm">
                       <div class="row items-center q-mb-sm">
                         <div class="col-lg-5 col-md-5 col-sm-12 col-xs-12">
-                          <label class="Cutomlabel">Status</label>
+                          <label class="Cutomlabel">Active/Inactive</label>
                         </div>
                         <div class="col-lg-7 col-md-7 col-sm-12 col-xs-12">
                           <q-select
                             v-model="search.employeeStatus"
-                            clearable
                             class="q-mx-sm w-100 h-auto"
                             stack-label
                             hide-bottom-space
@@ -52,6 +51,71 @@
                             map-options
                             :popup-content-class="customPopupContentClass"
                           />
+                        </div>
+                      </div>
+                      <div class="row items-center q-mb-sm">
+                        <div class="col-lg-5 col-md-5 col-sm-12 col-xs-12">
+                          <label class="Cutomlabel">Employment Status</label>
+                        </div>
+                        <div class="col-lg-7 col-md-7 col-sm-12 col-xs-12">
+                          <q-select
+                            v-model="search.employeeStatusId"
+                            class="q-mx-sm w-100 h-auto"
+                            stack-label
+                            hide-bottom-space
+                            use-input
+                            :dense="true"
+                            :options="employeeStatusDropdownSingleSelect.list.value"
+                            option-value="value"
+                            option-label="text"
+                            emit-value
+                            map-options
+                            :popup-content-class="customPopupContentClass"
+                          />
+                        </div>
+                      </div>
+                      <div class="row items-center q-mb-sm">
+                        <div class="col-lg-5 col-md-5 col-sm-12 col-xs-12">
+                          <label class="Cutomlabel q-mt-sm fs-13">Status Start Date</label>
+                        </div>
+                        <div class="col-lg-7 col-md-7 col-sm-12 col-xs-12">
+                          <div class="input-group q-mx-sm w-100 h-auto">
+                            <q-input v-model="search.statusStartDate" fill-input dense>
+                              <template #append>
+                                <q-icon name="o_calendar_month" class="cursor-pointer">
+                                  <q-popup-proxy ref="qDateProxy" transition-show="scale" transition-hide="scale">
+                                    <q-date
+                                      v-model="search.statusStartDate"
+                                      mask="MM/DD/YYYY"
+                                      @update:model-value="() => $refs.qDateProxy.hide()"
+                                    />
+                                  </q-popup-proxy>
+                                </q-icon>
+                              </template>
+                            </q-input>
+                          </div>
+                        </div>
+                      </div>
+                      <div class="row items-center q-mb-sm">
+                        <div class="col-lg-5 col-md-5 col-sm-12 col-xs-12">
+                          <label class="Cutomlabel q-mt-sm fs-13">Status End Date</label>
+                        </div>
+                        <div class="col-lg-7 col-md-7 col-sm-12 col-xs-12">
+                          <div class="input-group q-mx-sm w-100 h-auto">
+                            <q-input v-model="search.statusEndDate" fill-input dense>
+                              <template #append>
+                                <q-icon name="o_calendar_month" class="cursor-pointer">
+                                  <q-popup-proxy ref="qDateProxy" transition-show="scale" transition-hide="scale">
+                                    <q-date
+                                      v-model="search.statusEndDate"
+                                      mask="MM/DD/YYYY"
+                                      @update:model-value="() => $refs.qDateProxy.hide()"
+                                    />
+                                  </q-popup-proxy>
+                                </q-icon>
+                              </template>
+                            </q-input>
+                          </div>
                         </div>
                       </div>
                       <div class="row items-center q-mb-sm">
@@ -257,7 +321,7 @@ import {
 // ----------------------------
 // Common variables
 // ----------------------------
-const { toPhone } = useFilters();
+const { toPhone, toDate } = useFilters();
 const loading = ref(true);
 const showFilter = ref(false);
 const searchLoader = ref(false);
@@ -284,7 +348,9 @@ const {
     employeeDepartmentIds: [],
     employeeDesignationIds: [],
     orgLocationIds: [],
-    employeeStatus: "Active"
+    employeeStatus: "Active",
+    statusStartDate: null,
+    statusEndDate: null,
   },
   defaultPagination: {
     sortBy: "createdOnUtc",
@@ -353,8 +419,23 @@ const handleDocumentClick = (event) => {
 
 const getEmployees = (props) => {
   const { page, rowsPerPage, sortBy, descending } = props.pagination;
+
   loading.value = true;
-  const payload = { page, pageSize: rowsPerPage, sortBy, descending, ...search.value };
+
+  const payload = {
+    page,
+    pageSize: rowsPerPage,
+    sortBy,
+    descending,
+    ...search.value,
+    statusStartDate: search.value.statusStartDate
+      ? toDate(search.value.statusStartDate)
+      : null,
+    statusEndDate: search.value.statusEndDate
+      ? toDate(search.value.statusEndDate)
+      : null
+  };
+
   employeesService.getEmployees(payload).then((resp) => {
     rows.value = resp.data;
     pagination.value.page = page;
@@ -362,6 +443,7 @@ const getEmployees = (props) => {
     pagination.value.sortBy = sortBy;
     pagination.value.descending = descending;
     pagination.value.rowsNumber = resp.total;
+
     saveDataTableState({
       search: search.value,
       pagination: props.pagination,
@@ -372,7 +454,6 @@ const getEmployees = (props) => {
     searchLoader.value = false;
   });
 };
-
 // ------------------------------------------------------------------------------------
 // Advance Filter :- On Submit & Cancel
 // ------------------------------------------------------------------------------------
@@ -385,16 +466,22 @@ const onAdvanceSearch = () => {
 // Clear search
 // ----------------------------
 const onAdvanceClear = () => {
+  // Preserve Employment Status selections
+  const employeeStatusId = search.value.employeeStatusId;
   search.value.employeeIds = [];
+  search.value.statusStartDate = null;
+  search.value.statusEndDate = null;
   search.value.employeeCode = "";
   search.value.primaryEmailAddress = "";
   search.value.employeeTypeIds = [];
   search.value.employeeDepartmentIds = [];
   search.value.employeeDesignationIds = [];
   search.value.orgLocationIds = [];
+  search.value.employeeStatusId = employeeStatusId;
   saveDataTableState({
     search: { ...search.value }
   });
+
   // Set default "Active Employee" status if available
   search.value.employeeStatus = "Active";
   onAdvanceSearch();
@@ -416,11 +503,12 @@ const { departmentNameDropdown } = departmentModule();
 const {
   allEmployeesForDropdown,
   employeeTypeForDropdown,
+  employeeStatusDropdownSingleSelect,
   employeeDesignationForDropdown,
   employeeOrgLocationForDropdown
 } = employeeModule();
 
-const employeeStatusList = ref(["Active", "All", "Ex-Employee"]);
+const employeeStatusList = ref(["Active", "All", "Inactive"]);
 
 // ----------------------------
 // Applied Filter Labels.
@@ -446,7 +534,14 @@ const mapSingleFilterToLabel = (id, list, label) => {
 };
 
 const appliedFilters = computed(() => ({
-  ...mapSingleFilterToLabel(search.value.employeeStatus, employeeStatusList, "Employee Status"),
+  ...mapSingleFilterToLabel(search.value.employeeStatus, employeeStatusList, "Active/Inactive"),
+  ...mapSingleFilterToLabel(
+    search.value.employeeStatusId,
+    employeeStatusDropdownSingleSelect.list,
+    "Employment Status"
+  ),
+  ...(search.value.statusStartDate ? { "Status Start Date": search.value.statusStartDate } : {}),
+  ...(search.value.statusEndDate ? { "Status End Date": search.value.statusEndDate } : {}),
   ...mapFilterToLabel(search.value.employeeIds, allEmployeesForDropdown.list, "Employee Name"),
   ...mapFilterToLabel(search.value.employeeTypeIds, employeeTypeForDropdown.list, "Type"),
   ...mapFilterToLabel(search.value.employeeDepartmentIds, departmentNameDropdown.list, "Department"),
@@ -457,8 +552,13 @@ const appliedFilters = computed(() => ({
 }));
 
 function onClearFilters (key) {
-  if (key === "Employee Status") {
-    search.value.employeeStatus = null;
+  if (key === "Active/Inactive" || key === "Employment Status") {
+    return;
+  }
+  if (key === "Status Start Date") {
+    search.value.statusStartDate = "";
+  } else if (key === "Status End Date") {
+    search.value.statusEndDate = "";
   } else if (key === "Employee Name") {
     search.value.employeeIds = [];
   } else if (key === "Type") {
@@ -503,13 +603,19 @@ onBeforeUnmount(() => {
   document.removeEventListener("click", handleDocumentClick);
 });
 
-onMounted(() => {
+onMounted(async () => {
   tableRef.value.requestServerInteraction();
   allEmployeesForDropdown.load();
   departmentNameDropdown.load();
   employeeTypeForDropdown.load("EmploymentType");
   employeeDesignationForDropdown.load("Employee Designation");
   employeeOrgLocationForDropdown.load("Employee OrgLocation");
+
+  await employeeStatusDropdownSingleSelect.load(siteId.value, "Employee Status");
+
+  const currentValue = await employeeStatusDropdownSingleSelect.getValueByLabel("Current");
+  if (search.value.employeeStatusId === null || search.value.employeeStatusId === undefined) search.value.employeeStatusId = currentValue;
+
   document.addEventListener("click", handleDocumentClick);
 });
 
