@@ -850,9 +850,10 @@
                                 >
                                   <q-list style="min-width: 200px">
                                     <q-item
-                                      v-for="status in projectTaskActivityStatusDropdown.list.value"
+                                      v-for="status in statusOptions(activityProps.row)"
                                       :key="status.value"
                                       clickable
+                                      :disable="status.disable"
                                       v-close-popup
                                       @click.stop="() => {
                                         setActiveRowIdInLocalStorage(activityProps.row.id);
