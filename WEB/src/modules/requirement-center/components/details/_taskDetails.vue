@@ -143,14 +143,6 @@
               <q-item>
                 <q-item-section>
                   <div class="text-caption text-grey">
-                    Issue
-                  </div>
-                  <div class="q-mb-sm">{{ model.issueText }}</div>
-                </q-item-section>
-              </q-item>
-              <q-item>
-                <q-item-section>
-                  <div class="text-caption text-grey">
                     Created By
                   </div>
                   <div class="q-mb-sm">{{ model.createdBy.person.firstName ? model.createdBy.person.firstName + " "+ model.createdBy.person.lastName : "-" }}</div>
@@ -243,13 +235,23 @@
                   <div class="q-mb-sm">{{ totalEstimateHours() }}</div>
                 </q-item-section>
               </q-item> -->
-
               <q-item>
                 <q-item-section>
                   <div class="text-caption text-grey">
-                    Requirement
+                    Issue
                   </div>
-                  <div class="q-mb-sm">{{ model.requirementText }}</div>
+                  <div class="q-mb-sm">
+                    <span v-if="model.issueNumbersWithStatuses?.issueId">
+                    <span
+                      class="hoverable-cell"
+                      style="cursor: pointer;"
+                      @click="onViewIssue(model.issueNumbersWithStatuses.issueId)"
+                    >
+                      {{ model.issueText }}
+                    </span>
+                    </span>
+                      <span v-else>-</span>
+                  </div>
                 </q-item-section>
               </q-item>
 
@@ -371,8 +373,11 @@
 
 <script setup>
 import { ref, onMounted, watch } from "vue";
+import { useQuasar } from "quasar";
 import _ from "lodash";
 import projectTaskService from "modules/project-tasks/projectTasks.service";
+
+import viewIssue from "modules/issue/components/view.vue";
 
 const props = defineProps({
   id: {
@@ -381,6 +386,7 @@ const props = defineProps({
   }
 });
 
+const $q = useQuasar();
 const tab = ref("details");
 const loading = ref(false);
 
@@ -450,24 +456,38 @@ async function getProjectTaskDetails() {
     filesRows.value = resp.projectTaskFilesList.map(item => ({
       ...item
     }));
+    console.log(resp);
     const issue = resp.projectTaskRelatedMappings?.find(x => x.issueId);
 
     model.value.issueText = issue
       ? `#${issue.issue.issueNumber} (${issue.issue.status.dropDownValue})`
       : "-";
 
-    const requirement = resp.projectTaskRelatedMappings?.find(
-      x => x.requirementId
-    );
+    model.value.issueNumbersWithStatuses = (() => {
+      const mapping = resp.projectTaskRelatedMappings?.find(m => m?.issueId != null);
+      if (!mapping) return null;
 
-    model.value.requirementText = requirement
-      ? `#${requirement.requirement.requirementNumber} (${requirement.requirement.status.dropDownValue})`
-      : "-";
-
+      return {
+        value: String(mapping.id),
+        text: `#${mapping.issue?.issueNumber ?? ""} (${mapping.issue?.status?.dropDownValue ?? ""})`,
+        issueId: mapping.issueId
+      };
+    })();
   } finally {
     loading.value = false;
   }
 }
+
+// View popup
+const onViewIssue = (id) => {
+  $q.dialog({
+    component: viewIssue,
+    componentProps: { id }
+  }).onOk(() => {
+  }).onCancel(() => {
+  }).onDismiss(() => {
+  });
+};
 
 watch(
   () => props.id,

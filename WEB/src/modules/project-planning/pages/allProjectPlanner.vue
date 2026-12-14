@@ -1945,13 +1945,80 @@
                                                   <q-item-section avatar><q-icon name="o_assignment" size="xs" /></q-item-section>
                                                   <q-item-section>Note</q-item-section>
                                                 </q-item><q-separator />
-                                                <q-item v-if="props.row.isEditable && props.row.status != 'Close'" v-ripple class="" clickable @click="onProjectTaskCopy(props.row.id, props.row.name, props.row.projectModuleId, props.row.requirementId, 'isCopy', refreshProjectTaskList)">
+                                                <!-- <q-item v-if="props.row.isEditable && props.row.status != 'Close'" v-ripple class="" clickable
+                                                @click="onProjectTaskCopy(props.row.id, props.row.name, props.row.projectModuleId, props.row.requirementId, 'isCopy', refreshProjectTaskList)">
                                                   <q-item-section avatar><q-icon name="o_copy" size="xs" /></q-item-section>
                                                   <q-item-section>Copy</q-item-section>
-                                                </q-item>
-                                                <q-item v-if="props.row.isEditable && props.row.status != 'Close' && (!props.row.hasTimesheet || hasOnlyAdminRole)" v-ripple class="" clickable @click="onProjectTaskMove(props.row.id, props.row.name, props.row.projectModuleId, props.row.requirementId, 'isMove', refreshProjectTaskList)">
+                                                </q-item> -->
+                                                <!-- <q-item v-if="props.row.isEditable && props.row.status != 'Close' && (!props.row.hasTimesheet || hasOnlyAdminRole)" v-ripple class=""
+                                                clickable
+                                                @click="onProjectTaskMove(props.row.id, props.row.name, props.row.projectModuleId, props.row.requirementId, 'isMove', refreshProjectTaskList)">
                                                   <q-item-section avatar><q-icon name="o_arrow_forward" size="xs" /></q-item-section>
                                                   <q-item-section>Move</q-item-section>
+                                                </q-item> -->
+                                                <q-item
+                                                  v-if="props.row.isEditable && props.row.status != 'Close'"
+                                                  v-ripple
+                                                  clickable
+                                                  @click="onProjectTaskCopy(props.row.id, props.row.name, props.row.projectModuleId, props.row.requirementId, 'isCopy', refreshProjectTaskList)"
+                                                >
+                                                  <q-item-section avatar>
+                                                    <q-icon name="o_content_copy" size="xs" />
+                                                  </q-item-section>
+                                                  <q-item-section>Copy to Project</q-item-section>
+                                                </q-item>
+                                                <q-item
+                                                  v-if="props.row.isEditable && props.row.status != 'Close'"
+                                                  v-ripple
+                                                  clickable
+                                                  @click="onProjectTaskMoveToProjectModule(
+                                                    props.row.id,
+                                                    props.row.name,
+                                                    props.row.project.id,
+                                                    props.row.projectModuleId,
+                                                    props.row.requirementId,
+                                                    'isCopy',
+                                                    refreshProjectTaskList
+                                                  )"
+                                                >
+                                                  <q-item-section avatar>
+                                                    <q-icon name="o_library_add" size="xs" />
+                                                  </q-item-section>
+                                                  <q-item-section>
+                                                    Copy to Project Module
+                                                  </q-item-section>
+                                                </q-item>
+                                                <q-item
+                                                  v-if="props.row.isEditable && props.row.status != 'Close' && (!props.row.hasTimesheet || hasOnlyAdminRole)"
+                                                  v-ripple
+                                                  clickable
+                                                  @click="onProjectTaskMove(props.row.id, props.row.name, props.row.projectModuleId, props.row.requirementId, 'isMove', refreshProjectTaskList)"
+                                                >
+                                                  <q-item-section avatar>
+                                                    <q-icon name="o_drive_file_move" size="xs" />
+                                                  </q-item-section>
+                                                  <q-item-section>Move to Project</q-item-section>
+                                                </q-item>
+                                                <q-item
+                                                  v-if="props.row.isEditable && props.row.status != 'Close' && (!props.row.hasTimesheet || hasOnlyAdminRole)"
+                                                  v-ripple
+                                                  clickable
+                                                  @click="onProjectTaskMoveToProjectModule(
+                                                    props.row.id,
+                                                    props.row.name,
+                                                    props.row.project.id,
+                                                    props.row.projectModuleId,
+                                                    props.row.requirementId,
+                                                    'isMove',
+                                                    refreshProjectTaskList
+                                                  )"
+                                                >
+                                                  <q-item-section avatar>
+                                                    <q-icon name="o_arrow_forward" size="xs" />
+                                                  </q-item-section>
+                                                  <q-item-section>
+                                                    Move to Project Module
+                                                  </q-item-section>
                                                 </q-item>
                                                 <q-item v-if="props.row.isEditable && props.row.status != 'Close'">
                                                   <q-item-section avatar>
@@ -2618,6 +2685,7 @@ import {
   onProjectTaskLevelTimeSheetView,
   onProjectTaskCopy,
   onProjectTaskMove,
+  onProjectTaskMoveToProjectModule,
   onProjectTaskAddBulk,
   onProjectTaskEditBulk,
   onProjectTaskWeeklyPlanAddEdit

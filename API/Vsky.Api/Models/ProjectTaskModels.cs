@@ -40,6 +40,8 @@ namespace Vsky.Api.Models
         public bool IsIssueConverted { get; set; }
         public bool IsRequirementConverted { get; set; }
         public bool IncludeActivities { get; set; }
+        public bool IncludeTimesheet { get; set; }
+        public bool IsMove { get; set; }
 
         public decimal SortOrder { get; set; }
         public string Flag { get; set; }

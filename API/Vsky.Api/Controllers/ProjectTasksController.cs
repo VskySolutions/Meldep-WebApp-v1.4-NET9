@@ -3,12 +3,14 @@ using System.Collections.Generic;
 using System.Data;
 using System.IO;
 using System.Linq;
+using System.Security.Policy;
 using System.Threading.Tasks;
 using AngleSharp.Dom;
 using AutoMapper;
 using ExcelDataReader;
 using HtmlAgilityPack;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.PowerBI.Api.Models;
 using Newtonsoft.Json;
 using Vsky.Api.ApiErrors;
 using Vsky.Api.Extensions;
@@ -23,6 +25,7 @@ using Vsky.Services.Employees;
 using Vsky.Services.Issues;
 using Vsky.Services.Notifications;
 using Vsky.Services.ProjectActivities;
+using Vsky.Services.ProjectEmployeeMappings;
 using Vsky.Services.ProjectModules;
 using Vsky.Services.Projects;
 using Vsky.Services.ProjectSwimLanes;
@@ -65,6 +68,9 @@ namespace Vsky.Api.Controllers
         private readonly IIssueService _issueService;
         private readonly IRequirementService _requirementService;
         private readonly IAzureBlobImageServices _azureBlobImageServices;
+        private readonly IProjectEmployeeMappingService _projectEmployeeMappingService;
+        private readonly ISitesProjectRolesService _sitesProjectRolesService;
+        private readonly IProjectEmployeeRoleMappingService _projectEmployeeRoleMappingService;
         #endregion
 
         #region Services Initializations
@@ -93,7 +99,10 @@ namespace Vsky.Api.Controllers
             IProjectTaskRelatedMappingsService projectTaskRelatedMappingsService,
             IIssueService issueService,
             IRequirementService requirementService,
-            IAzureBlobImageServices azureBlobImageServices)
+            IAzureBlobImageServices azureBlobImageServices,
+            IProjectEmployeeMappingService projectEmployeeMappingService,
+            ISitesProjectRolesService sitesProjectRolesService,
+            IProjectEmployeeRoleMappingService projectEmployeeRoleMappingService)
         {
             _globalVariable = globalVariable;
             _mapper = mapper;
@@ -120,6 +129,9 @@ namespace Vsky.Api.Controllers
             _issueService = issueService;
             _requirementService = requirementService;
             _azureBlobImageServices = azureBlobImageServices;
+            _projectEmployeeMappingService = projectEmployeeMappingService;
+            _sitesProjectRolesService = sitesProjectRolesService;
+            _projectEmployeeRoleMappingService = projectEmployeeRoleMappingService;
         }
 
         #endregion
@@ -2772,260 +2784,460 @@ namespace Vsky.Api.Controllers
         #region CopyTaskToProjects
 
         [HttpPost("copyTaskToProjects")]
-        public async Task<IActionResult> CopyTaskToProjects(ProjectTaskModel model)
+        public async Task<IActionResult> CopyTaskToProjects([FromBody] ProjectTaskModel model)
         {
             try
             {
-                if (ModelState.IsValid)
+                if (!ModelState.IsValid)
+                    return ModelStateError(ModelState);
+
+                if (model == null ||
+                    string.IsNullOrWhiteSpace(model.TaskId) ||
+                    string.IsNullOrWhiteSpace(model.ProjectId) ||
+                    string.IsNullOrWhiteSpace(model.ProjectModuleId) ||
+                    string.IsNullOrWhiteSpace(model.RequirementId))
                 {
-                    var LoggedUserId = User.GetLoggedInUserId<string>();
-                    var SiteId = _globalVariable.SiteId;
-                    var SiteData = await _siteService.GetById(SiteId);
-                    var GetDateTime = _siteService.GetDateTime(SiteData.TimeZone);
-
-                    var moduleData = await _projectModuleService.GetProjectModuleById(model.ProjectModuleId);
-                    if (moduleData == null)
-                        return BadRequest(new BadRequestError("No module id is found."));
-
-                    var requirementData = await _requirementService.GetRequirementById(model.RequirementId);
-                    if (requirementData == null)
-                        return BadRequest(new BadRequestError("No requirement id is found."));
-
-                    if (model.ProjectIds != null && model.ProjectIds.Count > 0)
-                    {
-                        foreach (var projectid in model.ProjectIds)
-                        {
-                            var existModule = await _projectModuleService.GetProjectModuleByName(moduleData.Name, projectid);
-                            ProjectModule entityModule;
-                            // module
-                            if (existModule != null)
-                            {
-                                if (moduleData.StartDate != null)
-                                    existModule.StartDate = moduleData.StartDate;
-                                if (moduleData.EndDate != null)
-                                    existModule.EndDate = moduleData.EndDate;
-
-                                existModule.ProjectId = projectid.ToString();
-                                existModule.Name = moduleData.Name;
-                                existModule.ProjectModuleStatusId = moduleData.ProjectModuleStatusId;
-                                existModule.Description = moduleData.Description;
-                                existModule.Notes = moduleData.Notes;
-                                existModule.UpdatedById = LoggedUserId;
-                                existModule.UpdatedOnUtc = GetDateTime;
-                                _projectModuleService.UpdateProjectModule(existModule);
-                                entityModule = existModule;
-                            }
-                            else
-                            {
-                                int NextSortOrderOfProjectModule = 0;
-                                if (!string.IsNullOrWhiteSpace(projectid) && projectid != "undefined")
-                                {
-                                    NextSortOrderOfProjectModule = await _projectModuleService.GetLastSortOrderOfProjectModules(projectid) + 1;
-                                }
-                                entityModule = new ProjectModule
-                                {
-                                    ProjectModuleNumber = await _taskService.GetLastProjectTaskNumber() + 1,
-                                    SiteId = SiteId,
-                                    SortOrder = NextSortOrderOfProjectModule,
-                                    ProjectId = projectid,
-                                    StartDate = moduleData.StartDate,
-                                    EndDate = moduleData.EndDate,
-                                    Name = moduleData.Name,
-                                    ProjectModuleStatusId = moduleData.ProjectModuleStatusId,
-                                    Description = moduleData.Description,
-                                    Notes = moduleData.Notes,
-                                    CreatedById = LoggedUserId,
-                                    UpdatedById = LoggedUserId,
-                                    CreatedOnUtc = GetDateTime,
-                                    UpdatedOnUtc = GetDateTime
-                                };
-
-                                _projectModuleService.InsertProjectModule(entityModule);
-                            }
-
-                            // Update or create the requirements
-                            var existRequirements = await _requirementService.GetRequirementByName(requirementData.Title, projectid, entityModule.Id);
-                            Requirement requirementEntity = new Requirement();
-                            //requirementEntity = existRequirements;
-
-                            if (existRequirements == null)
-                            {
-                                requirementEntity.ProjectId = projectid;
-                                requirementEntity.SiteId = SiteId;
-                                requirementEntity.RequirementNumber = await _requirementService.GetLastRequirementNumber() + 1;
-                                requirementEntity.ProjectModuleId = entityModule.Id;
-                                requirementEntity.Title = requirementData.Title;
-                                requirementEntity.RequirementTypeId = requirementData.RequirementTypeId;
-                                requirementEntity.TargetLabel = requirementData.TargetLabel;
-                                requirementEntity.SourceLabel = requirementData.SourceLabel;
-                                requirementEntity.AreaId = requirementData.AreaId;
-                                requirementEntity.WorkspaceId = requirementData.WorkspaceId;
-                                requirementEntity.IdentifiedUserType = requirementData.IdentifiedUserType;
-                                requirementEntity.IdentifiedDate = requirementData.IdentifiedDate;
-                                requirementEntity.RequirementOwnerId = requirementData.RequirementOwnerId;
-                                requirementEntity.CustomerOwnerId = requirementData.CustomerOwnerId;
-                                requirementEntity.PlannedStartDate = requirementData.PlannedStartDate;
-                                requirementEntity.PlannedEndDate = requirementData.PlannedEndDate;
-                                requirementEntity.ActualStartDate = requirementData.ActualStartDate;
-                                requirementEntity.ActualEndDate = requirementData.ActualEndDate;
-                                requirementEntity.PriorityId = requirementData.PriorityId;
-                                requirementEntity.StatusId = await _dropDownService.GetDropDownByTypeNameAndName(SiteId, "Requirement Status", "New");
-
-                                var UserTypeId = _commonService.GetDrownValueIdByTypeandValue(SiteId, "Requirement Identifier", "Employee");
-                                if (requirementData.IdentifiedUserType == UserTypeId)
-                                    requirementEntity.IdentifiedEmployeeId = requirementData.IdentifiedEmployeeId;
-                                else
-                                    requirementEntity.IdentifiedCustomerId = requirementData.IdentifiedCustomerId;
-
-                                if (requirementData.RequirementEnteredBy != null && requirementData.RequirementEnteredBy != "")
-                                    requirementEntity.RequirementEnteredBy = requirementData.RequirementEnteredBy;
-                                else
-                                    requirementEntity.RequirementEnteredBy = null;
-
-                                if (requirementData.ApprovalStatus != null && requirementData.ApprovalStatus != "")
-                                    requirementEntity.ApprovalStatus = requirementData.ApprovalStatus;
-                                else
-                                    requirementEntity.ApprovalStatus = null;
-
-                                if (!string.IsNullOrEmpty(requirementData.ShortDescription))
-                                {
-                                    requirementEntity.ShortDescription = await _azureBlobImageServices
-                                        .ProcessHtmlAndManageImagesAsync(
-                                            requirementData.ShortDescription,
-                                            SiteData.Name,
-                                            "requirements",
-                                            requirementEntity.RequirementNumber.ToString()
-                                        );
-                                }
-
-                                if (!string.IsNullOrEmpty(requirementData.Scope))
-                                {
-                                    requirementEntity.Scope = await _azureBlobImageServices
-                                        .ProcessHtmlAndManageImagesAsync(
-                                            requirementData.Scope,
-                                            SiteData.Name,
-                                            "requirements",
-                                            requirementEntity.RequirementNumber.ToString()
-                                        );
-                                }
-
-                                if (!string.IsNullOrEmpty(requirementData.Description))
-                                {
-                                    requirementEntity.Description = await _azureBlobImageServices
-                                        .ProcessHtmlAndManageImagesAsync(
-                                            requirementData.Description,
-                                            SiteData.Name,
-                                            "requirements",
-                                            requirementEntity.RequirementNumber.ToString()
-                                        );
-                                }
-
-                                requirementEntity.CreatedById = LoggedUserId;
-                                requirementEntity.UpdatedById = LoggedUserId;
-                                requirementEntity.CreatedOnUtc = GetDateTime;
-                                requirementEntity.UpdatedOnUtc = GetDateTime;
-
-                                _requirementService.InsertRequirement(requirementEntity);
-                            }
-
-                            // tasks
-                            if (model.TaskId != null && model.TaskId != "")
-                            {
-                                var taskData = await _taskService.GetById(model.TaskId);
-                                if (taskData != null)
-                                {
-                                    var existsTask = await _taskService.GetProjectTaskByName(taskData.Name, projectid, entityModule.Id);
-                                    if (existsTask != null)
-                                        return BadRequest(new BadRequestError("Task name already exists, try with another."));
-
-                                    var taskEntity = new ProjectTask();
-                                    int moduleSortOrder = entityModule.SortOrder;
-                                    decimal NextSortOrderOfProjectTask = 0;
-                                    // Get last task sort order under this module
-                                    var CurrentModuleSortOrder = await _taskService.GetLastSortOrderOfProjectTasks(entityModule.Id);
-
-                                    // If no tasks found, lastTaskSortOrder will be 1.1m
-                                    if (CurrentModuleSortOrder == 1.1m)
-                                    {
-                                        NextSortOrderOfProjectTask = moduleSortOrder + 0.1m;
-                                    }
-                                    else
-                                    {
-                                        NextSortOrderOfProjectTask = Math.Round(CurrentModuleSortOrder + 0.1m, 1); // increment
-                                    }
-
-                                    taskEntity.SortOrder = NextSortOrderOfProjectTask;
-                                    taskEntity.SiteId = SiteId;
-                                    taskEntity.ProjectId = projectid.ToString();
-                                    taskEntity.ProjectModuleId = entityModule.Id;
-                                    taskEntity.RequirementId = requirementEntity.Id;
-                                    taskEntity.StatusId = taskData.StatusId;
-                                    taskEntity.PriorityId = taskData.PriorityId;
-                                    taskEntity.ProjectTaskNumber = await _taskService.GetLastProjectTaskNumber() + 1;
-                                    taskEntity.Name = taskData.Name;
-                                    taskEntity.Description = taskData.Description;
-
-                                    if (taskData.StartDate != null)
-                                        taskEntity.StartDate = taskData.StartDate;
-                                    if (taskData.EndDate != null)
-                                        taskEntity.EndDate = taskData.EndDate;
-
-                                    taskEntity.CreatedById = LoggedUserId;
-                                    taskEntity.UpdatedById = LoggedUserId;
-                                    taskEntity.CreatedOnUtc = GetDateTime;
-                                    taskEntity.UpdatedOnUtc = GetDateTime;
-                                    _taskService.InsertProjectTask(taskEntity);
-
-                                    bool IsWorkboardUpdated = await UpdateProjectSwimlaneListTask(SiteId, taskEntity, LoggedUserId, GetDateTime);
-
-                                    var timesheetLines = await _timesheetLinesService.GetTimesheetLinesByTaskId(model.TaskId);
-
-                                    if (timesheetLines.Any())
-                                    {
-                                        foreach (var item in timesheetLines)
-                                        {
-                                            item.ProjectId = projectid.ToString();
-                                            item.ProjectModuleId = entityModule.Id;
-                                            item.ProjectTaskId = model.TaskId;
-                                        }
-
-                                        _timesheetLinesService.UpdateTimesheetLinesList(timesheetLines);
-                                    }
-
-                                }
-                            }
-
-                        }
-                    }
-                    if (model.IsCopyOrMove == "isMove")
-                    {
-                        var existingTask = await _taskService.GetById(model.TaskId);
-                        if (existingTask != null)
-                        {
-                            existingTask.IsMoved = true;
-                            existingTask.UpdatedById = LoggedUserId;
-                            existingTask.UpdatedOnUtc = GetDateTime;
-                            _taskService.UpdateProjectTask(existingTask);
-                        }
-                    }
-
-                    return NoContent();
+                    return BadRequest(new BadRequestError(
+                        "Task, project, module and requirement are required."));
                 }
+
+                var loggedUserId = User.GetLoggedInUserId<string>();
+                var siteId = _globalVariable.SiteId;
+
+                var siteData = await _siteService.GetById(siteId);
+
+                if (siteData == null)
+                    return BadRequest(new BadRequestError("Site not found."));
+
+                var currentDate = _siteService.GetDateTime(siteData.TimeZone);
+
+                var destinationProjectId = model.ProjectId;
+
+                bool isMove = model.IsMove;
+                bool isCopy = !isMove;
+
+                bool includeTimesheet = isMove && model.IncludeTimesheet;
+                bool includeActivities = isCopy && model.IncludeActivities;
+
+                // GET SOURCE TASK, MODULE AND REQUIREMENT
+                var sourceTask = await _taskService.GetById(model.TaskId);
+
+                if (sourceTask == null)
+                    return BadRequest(new BadRequestError("Source task not found."));
+
+                var sourceModule = await _projectModuleService
+                    .GetProjectModuleById(model.ProjectModuleId);
+
+                if (sourceModule == null)
+                    return BadRequest(new BadRequestError("Source module not found."));
+
+                var sourceRequirement = await _requirementService
+                    .GetRequirementById(model.RequirementId);
+
+                if (sourceRequirement == null)
+                    return BadRequest(new BadRequestError("Source requirement not found."));
+
+                // Prevent moving/copying a task into its existing project.
+                if (sourceTask.ProjectId == destinationProjectId)
+                {
+                    return BadRequest(new BadRequestError(
+                        "Source and destination projects cannot be the same."));
+                }
+
+                // FIND OR CREATE DESTINATION MODULE
+                var destinationModule = await _projectModuleService
+                    .GetProjectModuleByName(
+                        sourceModule.Name,
+                        destinationProjectId);
+
+                if (destinationModule == null)
+                {
+                    var moduleSortOrder =
+                        await _projectModuleService
+                            .GetLastSortOrderOfProjectModules(destinationProjectId) + 1;
+
+                    destinationModule = new ProjectModule
+                    {
+                        ProjectModuleNumber =
+                            await _taskService.GetLastProjectTaskNumber() + 1,
+
+                        SiteId = siteId,
+                        SortOrder = moduleSortOrder,
+                        ProjectId = destinationProjectId,
+
+                        StartDate = sourceModule.StartDate,
+                        EndDate = sourceModule.EndDate,
+                        Name = sourceModule.Name,
+                        ProjectModuleStatusId = sourceModule.ProjectModuleStatusId,
+                        Description = sourceModule.Description,
+                        Notes = sourceModule.Notes,
+
+                        CreatedById = loggedUserId,
+                        UpdatedById = loggedUserId,
+                        CreatedOnUtc = currentDate,
+                        UpdatedOnUtc = currentDate
+                    };
+
+                    _projectModuleService.InsertProjectModule(destinationModule);
+                }
+
+                // CHECK DUPLICATE TASK
+                var existingTask = await _taskService.GetProjectTaskByName(
+                    sourceTask.Name,
+                    destinationProjectId,
+                    destinationModule.Id);
+
+                if (existingTask != null)
+                {
+                    return Ok(new
+                    {
+                        success = false,
+                        alreadyExists = true,
+                        message = "Task already exists in the selected project.",
+                        existingTaskId = existingTask.Id
+                    });
+                }
+
+                // FIND OR CREATE DESTINATION REQUIREMENT
+                var destinationRequirement = await _requirementService
+                    .GetRequirementByName(
+                        sourceRequirement.Title,
+                        destinationProjectId,
+                        destinationModule.Id);
+
+                if (destinationRequirement == null)
+                {
+                    var requirementNumber =
+                        await _requirementService.GetLastRequirementNumber() + 1;
+
+                    destinationRequirement = new Requirement
+                    {
+                        ProjectId = destinationProjectId,
+                        SiteId = siteId,
+                        RequirementNumber = requirementNumber,
+
+                        ProjectModuleId = destinationModule.Id,
+                        Title = sourceRequirement.Title,
+                        RequirementTypeId = sourceRequirement.RequirementTypeId,
+                        TargetLabel = sourceRequirement.TargetLabel,
+                        SourceLabel = sourceRequirement.SourceLabel,
+                        AreaId = sourceRequirement.AreaId,
+                        WorkspaceId = sourceRequirement.WorkspaceId,
+
+                        IdentifiedUserType = sourceRequirement.IdentifiedUserType,
+                        IdentifiedDate = sourceRequirement.IdentifiedDate,
+
+                        RequirementOwnerId = sourceRequirement.RequirementOwnerId,
+                        CustomerOwnerId = sourceRequirement.CustomerOwnerId,
+
+                        PlannedStartDate = sourceRequirement.PlannedStartDate,
+                        PlannedEndDate = sourceRequirement.PlannedEndDate,
+                        ActualStartDate = sourceRequirement.ActualStartDate,
+                        ActualEndDate = sourceRequirement.ActualEndDate,
+
+                        PriorityId = sourceRequirement.PriorityId,
+
+                        StatusId = await _dropDownService
+                            .GetDropDownByTypeNameAndName(
+                                siteId,
+                                "Requirement Status",
+                                "New"),
+
+                        RequirementEnteredBy =
+                            string.IsNullOrWhiteSpace(sourceRequirement.RequirementEnteredBy)
+                                ? null
+                                : sourceRequirement.RequirementEnteredBy,
+
+                        ApprovalStatus =
+                            string.IsNullOrWhiteSpace(sourceRequirement.ApprovalStatus)
+                                ? null
+                                : sourceRequirement.ApprovalStatus
+                    };
+
+                    var employeeUserTypeId =
+                        _commonService.GetDrownValueIdByTypeandValue(
+                            siteId,
+                            "Requirement Identifier",
+                            "Employee");
+
+                    if (sourceRequirement.IdentifiedUserType == employeeUserTypeId)
+                    {
+                        destinationRequirement.IdentifiedEmployeeId =
+                            sourceRequirement.IdentifiedEmployeeId;
+                    }
+                    else
+                    {
+                        destinationRequirement.IdentifiedCustomerId =
+                            sourceRequirement.IdentifiedCustomerId;
+                    }
+
+                    // Preserve Azure image processing.
+                    if (!string.IsNullOrEmpty(sourceRequirement.ShortDescription))
+                    {
+                        destinationRequirement.ShortDescription =
+                            await _azureBlobImageServices.ProcessHtmlAndManageImagesAsync(
+                                sourceRequirement.ShortDescription,
+                                siteData.Name,
+                                "requirements",
+                                requirementNumber.ToString());
+                    }
+
+                    if (!string.IsNullOrEmpty(sourceRequirement.Scope))
+                    {
+                        destinationRequirement.Scope =
+                            await _azureBlobImageServices.ProcessHtmlAndManageImagesAsync(
+                                sourceRequirement.Scope,
+                                siteData.Name,
+                                "requirements",
+                                requirementNumber.ToString());
+                    }
+
+                    if (!string.IsNullOrEmpty(sourceRequirement.Description))
+                    {
+                        destinationRequirement.Description =
+                            await _azureBlobImageServices.ProcessHtmlAndManageImagesAsync(
+                                sourceRequirement.Description,
+                                siteData.Name,
+                                "requirements",
+                                requirementNumber.ToString());
+                    }
+
+                    destinationRequirement.CreatedById = loggedUserId;
+                    destinationRequirement.UpdatedById = loggedUserId;
+                    destinationRequirement.CreatedOnUtc = currentDate;
+                    destinationRequirement.UpdatedOnUtc = currentDate;
+
+                    _requirementService.InsertRequirement(destinationRequirement);
+                }
+
+                // CREATE DESTINATION TASK
+                var lastTaskSortOrder =
+                    await _taskService.GetLastSortOrderOfProjectTasks(
+                        destinationModule.Id);
+
+                var nextTaskSortOrder =
+                    lastTaskSortOrder == 1.1m
+                        ? destinationModule.SortOrder + 0.1m
+                        : Math.Round(lastTaskSortOrder + 0.1m, 1);
+
+                var destinationTask = new ProjectTask
+                {
+                    SortOrder = nextTaskSortOrder,
+
+                    SiteId = siteId,
+                    ProjectId = destinationProjectId,
+                    ProjectModuleId = destinationModule.Id,
+                    RequirementId = destinationRequirement.Id,
+
+                    StatusId = sourceTask.StatusId,
+                    PriorityId = sourceTask.PriorityId,
+
+                    ProjectTaskNumber =
+                        await _taskService.GetLastProjectTaskNumber() + 1,
+
+                    Name = sourceTask.Name,
+                    Description = sourceTask.Description,
+                    StartDate = sourceTask.StartDate,
+                    EndDate = sourceTask.EndDate,
+
+                    CreatedById = loggedUserId,
+                    UpdatedById = loggedUserId,
+                    CreatedOnUtc = currentDate,
+                    UpdatedOnUtc = currentDate
+                };
+
+                _taskService.InsertProjectTask(destinationTask);
+
+                await UpdateProjectSwimlaneListTask(
+                    siteId,
+                    destinationTask,
+                    loggedUserId,
+                    currentDate);
+
+                // PROCESS ACTIVITIES AND ACTIVITY OWNERS
+                if (isMove || includeActivities)
+                {
+                    var activities = await _activityService
+                        .GetProjectActivitiesByTaskId(sourceTask.Id);
+
+                    if (activities != null && activities.Any())
+                    {
+                        // Fetch Project View role once, not for every activity.
+                        var projectViewRole = await _sitesProjectRolesService
+                            .GetSiteProjectRoleByName(siteId, "Project View");
+
+                        foreach (var activity in activities)
+                        {
+                            var activityEntity =
+                                await _activityService.GetById(activity.Id);
+
+                            if (activityEntity == null)
+                                continue;
+
+                            // ENSURE ACTIVITY OWNER IS MAPPED
+                            if (!string.IsNullOrWhiteSpace(activityEntity.AssignedToId))
+                            {
+                                var employeeMapping =
+                                    await _projectEmployeeMappingService
+                                        .GetProjectEmployeeByProjectIdAndEmployeeId(
+                                            destinationProjectId,
+                                            activityEntity.AssignedToId);
+
+                                if (employeeMapping == null)
+                                {
+                                    employeeMapping = new ProjectEmployeeMapping
+                                    {
+                                        Id = Guid.NewGuid().ToString(),
+                                        ProjectId = destinationProjectId,
+                                        EmployeeId = activityEntity.AssignedToId,
+                                        ProductivityFactor = 0,
+
+                                        CreatedById = loggedUserId,
+                                        UpdatedById = loggedUserId,
+                                        CreatedOnUtc = currentDate,
+                                        UpdatedOnUtc = currentDate,
+
+                                        Deleted = false
+                                    };
+
+                                    _projectEmployeeMappingService
+                                        .InsertProjectEmployees(employeeMapping);
+
+                                    if (projectViewRole != null)
+                                    {
+                                        var roleMapping = new ProjectEmployeeRoleMapping
+                                        {
+                                            ProjectEmployeeMappingId = employeeMapping.Id,
+                                            SiteProjectRoleId = projectViewRole.Id,
+
+                                            CreatedById = loggedUserId,
+                                            UpdatedById = loggedUserId,
+                                            CreatedOnUtc = currentDate,
+                                            UpdatedOnUtc = currentDate,
+
+                                            Deleted = false
+                                        };
+
+                                        _projectEmployeeRoleMappingService
+                                            .InsertProjectEmployeeRole(roleMapping);
+                                    }
+                                }
+                            }
+
+                            // MOVE EXISTING ACTIVITY
+                            if (isMove)
+                            {
+                                activityEntity.ProjectId = destinationProjectId;
+                                activityEntity.ProjectModuleId = destinationModule.Id;
+                                activityEntity.TaskId = destinationTask.Id;
+
+                                activityEntity.UpdatedById = loggedUserId;
+                                activityEntity.UpdatedOnUtc = currentDate;
+
+                                _activityService.UpdateProjectActivity(activityEntity);
+                            }
+
+                            // COPY ACTIVITY
+                            else if (includeActivities)
+                            {
+                                // Map the project activity model to the project activity entity
+                                var entity = new ProjectActivity();
+                                entity.Id = Guid.NewGuid().ToString();
+
+                                entity.SiteId = siteId;
+                                entity.AssignedToId = activity.AssignedToId;
+                                entity.ProjectId = destinationProjectId;
+                                entity.ProjectModuleId = destinationModule.Id;
+                                entity.TaskId = destinationTask.Id;
+                                entity.Name = "Engineering";
+                                entity.ActivityStatusId = await _dropDownService.GetDropDownByTypeNameAndName(siteId, "Activity Status", "Open");
+                                // Set custom properties
+                                if (model.StartDateStr != "" && model.StartDateStr != null)
+                                    entity.StartDate = DateTime.ParseExact(model.StartDateStr, "MM/dd/yyyy", null);
+                                if (model.EndDateStr != "" && model.EndDateStr != null)
+                                    entity.EndDate = DateTime.ParseExact(model.EndDateStr, "MM/dd/yyyy", null);
+
+                                if (!string.IsNullOrEmpty(model.Description))
+                                {
+                                    entity.Description = await _azureBlobImageServices
+                                        .ProcessHtmlAndManageImagesAsync(
+                                            model.Description,
+                                            siteData.Name,
+                                            "project-tasks-activities",
+                                            entity.Id
+                                        );
+                                }
+
+                                // Set the created by and created on properties
+                                entity.CreatedById = loggedUserId;
+                                entity.UpdatedById = loggedUserId;
+                                entity.CreatedOnUtc = currentDate;
+                                entity.UpdatedOnUtc = currentDate;
+                                _activityService.InsertProjectActivity(entity);
+                            }
+                        }
+                    }
+                }
+
+                // TRANSFER TIMESHEETS ONLY FOR MOVE WITH TIMESHEET
+                if (includeTimesheet)
+                {
+                    var timesheetLines = await _timesheetLinesService
+                        .GetTimesheetLinesByTaskId(sourceTask.Id);
+
+                    if (timesheetLines != null && timesheetLines.Any())
+                    {
+                        foreach (var line in timesheetLines)
+                        {
+                            line.ProjectId = destinationProjectId;
+                            line.ProjectModuleId = destinationModule.Id;
+                            line.ProjectTaskId = destinationTask.Id;
+                        }
+
+                        _timesheetLinesService
+                            .UpdateTimesheetLinesList(timesheetLines);
+                    }
+                }
+
+                // MARK ORIGINAL TASK AS MOVED
+                if (isMove)
+                {
+                    sourceTask.IsMoved = true;
+                    sourceTask.UpdatedById = loggedUserId;
+                    sourceTask.UpdatedOnUtc = currentDate;
+
+                    _taskService.UpdateProjectTask(sourceTask);
+                }
+
+                // SUCCESS RESPONSE
+                return Ok(new
+                {
+                    success = true,
+                    alreadyExists = false,
+
+                    message = isMove
+                        ? includeTimesheet
+                            ? "Task moved successfully with timesheets."
+                            : "Task moved successfully without timesheets."
+                        : includeActivities
+                            ? "Task copied successfully with activities."
+                            : "Task copied successfully.",
+
+                    taskId = destinationTask.Id,
+                    projectId = destinationProjectId,
+                    projectModuleId = destinationModule.Id,
+                    requirementId = destinationRequirement.Id
+                });
             }
             catch (Exception ex)
             {
                 return BadRequest(SafeErrorMessage(ex));
             }
-            return ModelStateError(ModelState);
         }
-
         #endregion
 
         #region CopyTaskToProjectModules
-
-
         [HttpPost("copyTaskToProjectModules")]
-
         public async Task<IActionResult> CopyTaskToProjectModules(ProjectTaskModel model)
         {
             try

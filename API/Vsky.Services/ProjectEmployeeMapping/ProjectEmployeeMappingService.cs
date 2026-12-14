@@ -67,6 +67,17 @@ namespace Vsky.Services.ProjectEmployeeMappings
         }
         #endregion
 
+        #region GetProjectEmployeeByProjectIdAndEmployeeId
+        // Title : GetProjectEmployeeByProjectIdAndEmployeeId
+        // Description: This method asynchronously retrieves a `ProjectEmployeeMapping` object from the repository based on the provided ProjectId and EmployeeId.
+        public async Task<ProjectEmployeeMapping> GetProjectEmployeeByProjectIdAndEmployeeId(string projectId, string employeeId)
+        {
+            var query = _projectEmployeeMappingRepository.TableNoTracking.Where(x => !x.Deleted && x.ProjectId == projectId && x.EmployeeId == employeeId);
+            var item = await query.FirstOrDefaultAsync();
+            return item;
+        }
+        #endregion
+
         #region GetProjectEmployeeByProjectId
         // Title : GetProjectEmployeeByProjectId
         // Description: Retrieves Project Employee Mappings with their assigned roles.

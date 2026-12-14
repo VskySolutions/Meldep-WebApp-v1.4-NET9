@@ -294,8 +294,7 @@
               <q-tr :props="props" class="bg-primary text-white">
                 <q-th
                   v-if="!isViewer"
-                  auto-width
-                  class="text-center"
+                  class="text-center checkbox-column"
                 >
                 </q-th>
                 <q-th
@@ -342,7 +341,7 @@
                 :props="props" :class="highlightedId == props.row.id ? 'highlight' : ''"
                 :set="(preProjectName = null, preProjectModuleName = null)"
               >
-                <q-td v-if="!isViewer" class="text-center">
+                <q-td v-if="!isViewer" class="text-center checkbox-column">
                   <q-checkbox
                     v-model="props.row.checkboxStatus"
                     @update:model-value="
@@ -826,8 +825,15 @@
                           <q-item-section>Files</q-item-section>
                         </q-item>
                         <q-separator />
-                        <q-item v-if="props.row.isEditable" v-ripple clickable @click="onProjectTaskCopy(props.row.id, props.row.name, props.row.projectModuleId, 'isCopy', refreshProjectTaskList)">
-                          <q-item-section avatar><q-icon name="o_content_copy" size="xs" /></q-item-section>
+                        <q-item
+                          v-if="props.row.isEditable"
+                          v-ripple
+                          clickable
+                          @click="onProjectTaskCopy(props.row.id, props.row.name, props.row.projectModuleId, 'isCopy', refreshProjectTaskList)"
+                        >
+                          <q-item-section avatar>
+                            <q-icon name="o_content_copy" size="xs" />
+                          </q-item-section>
                           <q-item-section>Copy to Project</q-item-section>
                         </q-item>
                         <q-item
@@ -847,12 +853,14 @@
                           <q-item-section avatar>
                             <q-icon name="o_library_add" size="xs" />
                           </q-item-section>
-                          <q-item-section>
-                            Copy to Module
-                          </q-item-section>
+                          <q-item-section>Copy to Project Module</q-item-section>
                         </q-item>
-                        <q-item v-if="props.row.isEditable && (!props.row.hasTimesheet || hasOnlyAdminRole)" v-ripple clickable @click="onProjectTaskMove(props.row.id, props.row.name, props.row.projectModuleId, props.row.requirementId, 'isMove', refreshProjectTaskList)">
-                          <q-item-section avatar><q-icon name="o_drive_file_move" size="xs" /></q-item-section>
+                        <q-item
+                          v-if="props.row.isEditable && (!props.row.hasTimesheet || hasOnlyAdminRole)" v-ripple clickable @click="onProjectTaskMove(props.row.id, props.row.name, props.row.projectModuleId, props.row.requirementId, 'isMove', refreshProjectTaskList)"
+                        >
+                          <q-item-section avatar>
+                            <q-icon name="o_drive_file_move" size="xs" />
+                          </q-item-section>
                           <q-item-section>Move to Project</q-item-section>
                         </q-item>
                         <q-item
@@ -873,7 +881,7 @@
                             <q-icon name="o_arrow_forward" size="xs" />
                           </q-item-section>
                           <q-item-section>
-                            Move to Module
+                            Move to Project Module
                           </q-item-section>
                         </q-item>
                         <q-item v-if="props.row.isEditable" v-ripple clickable @click="onSubmitProjectTaskDelete(props.row.id, props.row.name, props.row.project.name, refreshProjectTaskList)">

@@ -201,10 +201,6 @@ const { eventTypeForDropdown } = securityAdminModule();
 
 onMounted(async () => {
   await eventTypeForDropdown.load("Audit Log Event Type");
-  console.log(
-    "Dropdown options:",
-    eventTypeForDropdown.list.value
-  );
   reload();
 });
 </script>

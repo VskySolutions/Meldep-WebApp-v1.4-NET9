@@ -358,7 +358,7 @@
           <template #header="props">
             <q-tr :props="props" class="bg-primary text-white">
               <q-th
-                v-if="!isViewer" auto-width class="text-center"
+                v-if="!isViewer" class="text-center checkbox-column"
               >
               </q-th>
               <q-th
@@ -398,7 +398,7 @@
               ]"
             >
               <q-td
-                  v-if="!isViewer">
+                  v-if="!isViewer" class="checkbox-column">
                 <div
                   v-if="props.row.requirementColor"
                   :style="{

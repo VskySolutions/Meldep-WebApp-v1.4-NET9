@@ -352,7 +352,7 @@
                     size="sm"
                   />
                 </q-td>
-                <q-td v-if="selectedColumnNames.includes('project.name')" class="hoverable-cell common-q-td">
+                <!-- <q-td v-if="selectedColumnNames.includes('project.name')" class="hoverable-cell common-q-td">
                   <div class="row no-wrap items-center justify-between">
                     <span
                       v-if="preProjectName !== line.project.name || preProjectDate !== props.row.timesheetDate" :set="(preProjectName = line.project.name, preProjectDate = props.row.timesheetDate)"
@@ -378,11 +378,25 @@
                       </q-icon>
                     </div>
                   </div>
+                </q-td> -->
+                <q-td v-if="selectedColumnNames.includes('project.name')" class="hoverable-cell common-q-td">
+                  <span
+                    v-if="line.showProject"
+                    style="flex: 1; word-break: break-word; white-space: normal;"
+                    @click="onProjectView(line.project.id)"
+                  >
+                    {{ line.project.name }}
+                  </span>
                 </q-td>
-                <q-td v-if="selectedColumnNames.includes('projectModule.name')" class="text-left common-q-td" >
+                <!-- <q-td v-if="selectedColumnNames.includes('projectModule.name')" class="text-left common-q-td" >
                   {{ line.projectModule.name }}
+                </q-td> -->
+                <q-td v-if="selectedColumnNames.includes('projectModule.name')" class="text-left common-q-td">
+                  <span v-if="line.showModule">
+                    {{ line.projectModule.name }}
+                  </span>
                 </q-td>
-                <q-td v-if="selectedColumnNames.includes('task.requirement.title')" class="hoverable-cell common-q-td">
+                <!-- <q-td v-if="selectedColumnNames.includes('task.requirement.title')" class="hoverable-cell common-q-td">
                   <div class="row no-wrap items-center justify-between">
                     <span
                       v-if="preRequirement !== line.task.requirement.title || preProjectTaskDate !== props.row.timesheetDate"
@@ -396,20 +410,52 @@
                       <q-tooltip>Requirement Center</q-tooltip>
                     </span>
                   </div>
+                </q-td> -->
+                <q-td v-if="selectedColumnNames.includes('task.requirement.title')" class="hoverable-cell common-q-td">
+                  <span
+                    v-if="line.showRequirement"
+                    class="cursor-pointer"
+                    @click="
+                      setActiveRowIdInLocalStorage(line.id);
+                      $router.push({
+                        path: '/requirement-center',
+                        state: { requirementId: line.task.requirement.id }
+                      })
+                    "
+                  >
+                    {{ line.task.requirement.title }}
+                    <q-tooltip>Requirement Center</q-tooltip>
+                  </span>
                 </q-td>
-                <q-td v-if="selectedColumnNames.includes('task.name')" class="hoverable-cell common-q-td">
+                <!-- <q-td v-if="selectedColumnNames.includes('task.name')" class="hoverable-cell common-q-td">
                   <div class="row no-wrap items-center justify-between">
                     <span
-                      v-if="preProjectTask !== line.task.name || preProjectTaskDate !== props.row.timesheetDate"
-                      :set="(preProjectTask = line.task.name, preProjectTaskDate = props.row.timesheetDate)"
+                      v-if="
+                        preProjectTask !== line.task.name ||
+                        preProjectTaskDate !== props.row.timesheetDate ||
+                        preRequirement !== line.task.requirement.id
+                      "
+                      :set="(
+                        preProjectTask = line.task.name,
+                        preProjectTaskDate = props.row.timesheetDate,
+                        preRequirement = line.task.requirement.id
+                      )"
                       style="flex: 1; word-break: break-word; white-space: normal;"
                       @click="onProjectTaskView(line.task.id)"
                     >
                       {{ line.task.name }}
                     </span>
                   </div>
+                </q-td> -->
+                <q-td v-if="selectedColumnNames.includes('task.name')" class="hoverable-cell common-q-td">
+                  <span
+                    v-if="line.showTask"
+                    @click="onProjectTaskView(line.task.id)"
+                  >
+                    {{ line.task.name }}
+                  </span>
                 </q-td>
-                <q-td v-if="selectedColumnNames.includes('projectActivity.name')" class="text-left common-q-td"
+                <!-- <q-td v-if="selectedColumnNames.includes('projectActivity.name')" class="text-left common-q-td"
                 >
                   {{ line.projectActivity.name }}
                   <q-icon
@@ -422,6 +468,22 @@
                       <div v-safe-html="line.activityNameDescription" />
                     </q-tooltip>
                   </q-icon>
+                </q-td> -->
+                <q-td v-if="selectedColumnNames.includes('projectActivity.name')" class="text-left common-q-td">
+                  <template v-if="line.showActivity">
+                    {{ line.projectActivity.name }}
+
+                    <q-icon
+                      v-if="line.activityNameDescription"
+                      name="o_info"
+                      size="15px"
+                      class="q-ml-sm"
+                    >
+                      <q-tooltip class="text-wrap break-words" max-width="300px">
+                        <div v-safe-html="line.activityNameDescription" />
+                      </q-tooltip>
+                    </q-icon>
+                  </template>
                 </q-td>
                 <q-td v-if="selectedColumnNames.includes('description')" class="RichTextEditor common-q-td">
                   <div v-safe-html="line.description" />
@@ -642,14 +704,21 @@ const getTimesheets = async ({ pagination: p }) => {
 
   timesheetService.getTimesheets(payload)
     .then((resp) => {
+      // rows.value = resp.data.map(row => ({
+      //   ...row,
+      //   timesheetLines: row.timesheetLines?.map(line => ({
+      //     ...line,
+      //     checkboxStatus: selectedTimesheetLineIds.value.some(
+      //       item => item.id === line.id
+      //     )
+      //   })) || []
+      // }));
       rows.value = resp.data.map(row => ({
         ...row,
-        timesheetLines: row.timesheetLines?.map(line => ({
+        timesheetLines: prepareTimesheetLines(row).map(line => ({
           ...line,
-          checkboxStatus: selectedTimesheetLineIds.value.some(
-            item => item.id === line.id
-          )
-        })) || []
+          checkboxStatus: selectedTimesheetLineIds.value.includes(line.id)
+        }))
       }));
       // pagination.value.page = page;
       // pagination.value.rowsPerPage = rowsPerPage;
@@ -670,6 +739,49 @@ const getTimesheets = async ({ pagination: p }) => {
       searchLoader.value = false;
     });
 };
+
+function prepareTimesheetLines(row) {
+  const shownProjects = new Set();
+  const shownModules = new Set();
+  const shownRequirements = new Set();
+  const shownTasks = new Set();
+  const shownActivities = new Set();
+
+  const dateKey = row.timesheetDate;
+
+  return (row.timesheetLines || []).map(line => {
+    const projectId = line.project?.id;
+    const moduleId = line.projectModule?.id;
+    const requirementId = line.task?.requirement?.id;
+    const taskId = line.task?.id;
+    const activityId = line.projectActivity?.id;
+
+    const projectKey = JSON.stringify([dateKey, projectId]);
+    const moduleKey = JSON.stringify([dateKey, projectId, moduleId]);
+    const requirementKey = JSON.stringify([dateKey, moduleId, requirementId]);
+    const taskKey = JSON.stringify([dateKey, requirementId, taskId]);
+    const activityKey = JSON.stringify([dateKey, taskId, activityId]);
+
+    const display = {
+      showProject: !shownProjects.has(projectKey),
+      showModule: !shownModules.has(moduleKey),
+      showRequirement: !shownRequirements.has(requirementKey),
+      showTask: !shownTasks.has(taskKey),
+      showActivity: !shownActivities.has(activityKey)
+    };
+
+    shownProjects.add(projectKey);
+    shownModules.add(moduleKey);
+    shownRequirements.add(requirementKey);
+    shownTasks.add(taskKey);
+    shownActivities.add(activityKey);
+
+    return {
+      ...line,
+      ...display
+    };
+  });
+}
 
 const {
   search,

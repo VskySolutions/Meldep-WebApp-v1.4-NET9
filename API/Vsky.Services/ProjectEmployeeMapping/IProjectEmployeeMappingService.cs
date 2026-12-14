@@ -9,6 +9,7 @@ namespace Vsky.Services.ProjectEmployeeMappings
     {
         #region GetProjectEmployeeById
         Task<ProjectEmployeeMapping> GetProjectEmployeeById(string id);
+        Task<ProjectEmployeeMapping> GetProjectEmployeeByProjectIdAndEmployeeId(string projectId, string employeeId);
         #endregion
 
         #region GetProjectEmployeeByProjectId

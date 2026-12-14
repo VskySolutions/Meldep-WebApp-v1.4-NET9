@@ -32,18 +32,6 @@
         <div class="q-pa-md cardTable">
           <div class="q-gutter-y-md">
             <fieldset>
-              <!-- Target Module -->
-              <div class="row q-col-gutter-x-md q-mb-md">
-                <formSingleSelectDropdown
-                  v-model="model.projectModuleId"
-                  label="Destination Project Module"
-                  :options="availableProjectModules"
-                  :filter="projectModulesByProjectIdForDropdownSingleSelect.filter"
-                  :error="v$.projectModuleId.$error"
-                  :error-message="v$.projectModuleId.$errors[0]?.$message"
-                  :onBlur="() => v$.projectModuleId.$touch()"
-                />
-              </div>
               <!-- Move Information -->
               <q-banner
                 v-if="isMoveMode"
@@ -73,15 +61,24 @@
                 Existing activities will be copied only if you select the
                 Copy Activities option. Existing timesheet entries will not be copied.
               </q-banner>
-              <!-- Include Activities - Copy Only -->
-              <div v-if="!isMoveMode" class="q-mb-md">
+              <!-- Target Module -->
+              <div class="row q-col-gutter-x-md q-mb-md">
+                <formSingleSelectDropdown
+                  v-model="model.projectModuleId"
+                  label="Destination Project Module"
+                  :options="availableProjectModules"
+                  :filter="projectModulesByProjectIdForDropdownSingleSelect.filter"
+                  :error="v$.projectModuleId.$error"
+                  :error-message="v$.projectModuleId.$errors[0]?.$message"
+                  :onBlur="() => v$.projectModuleId.$touch()"
+                />
                 <q-checkbox
+                  v-if="!isMoveMode"
                   v-model="model.includeActivities"
                   label="Copy activities along with the task"
                   color="primary"
                 />
               </div>
-
               <!-- Task Information -->
               <label class="label q-mb-xs text-black">
                 Task

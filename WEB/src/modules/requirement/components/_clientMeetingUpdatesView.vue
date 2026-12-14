@@ -32,6 +32,7 @@
                   :toolbar="toolbar"
                   :fonts="fonts"
                   @keyup="onKeyUpMessage('ENV')"
+                  @click.capture="handleEditorLinkClick"
                 />
                   <!-- @blur="(e) => handleEditorBlur(e, note)" -->
                 <q-list v-if="showSuggestionsInEdit" class="suggestions mention-dropdown bg-white shadow-3 rounded-borders bordered q-pa-sm scroll">
@@ -71,7 +72,7 @@
           <template v-else>
             <div
               :class="{ 'cursor-pointer': !props.isRequirementCenter && storedUser === note.user?.userName }"
-              @click="!props.isRequirementCenter && startEditing(note)"
+              @click.capture="handleNoteClick($event, note)"
             >
               <span class="text-black note-text" v-safe-html="note.note" />
               <q-tooltip v-if="!props.isRequirementCenter && storedUser === note.user?.userName">
@@ -307,6 +308,70 @@ const cancelEditing = (note) => {
   }
   // reset flag after tick
   setTimeout(() => (isCancelling.value = false), 0);
+};
+
+const handleNoteClick = (event, note) => {
+  const link = event.target.closest?.("a");
+
+  const isEditable =
+    !props.isRequirementCenter &&
+    storedUser === note.user?.userName;
+
+  // Handle hyperlink clicks
+  if (link) {
+    // Non-editable note: always open in a new tab
+    if (!isEditable) {
+      event.preventDefault();
+      event.stopPropagation();
+
+      const href = link.getAttribute("href");
+
+      if (href && !href.startsWith("javascript:")) {
+        window.open(
+          new URL(href, window.location.href).href,
+          "_blank",
+          "noopener,noreferrer"
+        );
+      }
+
+      return;
+    }
+
+    // Editable note: first click enters edit mode
+    if (editingNoteId.value !== note.id) {
+      event.preventDefault();
+      event.stopPropagation();
+      startEditing(note);
+      return;
+    }
+
+    return;
+  }
+
+  // Clicking normal text on own note enters edit mode
+  if (isEditable && editingNoteId.value !== note.id) {
+    startEditing(note);
+  }
+};
+
+const handleEditorLinkClick = (event) => {
+  const link = event.target.closest?.("a");
+
+  if (!link) return;
+
+  const href = link.getAttribute("href");
+
+  if (!href || href.startsWith("#") || href.startsWith("javascript:")) {
+    return;
+  }
+
+  event.preventDefault();
+  event.stopPropagation();
+
+  const url = new URL(href, window.location.href);
+
+  // Always open links in a new tab
+  window.open(url.href, "_blank", "noopener,noreferrer");
 };
 
 const isEditorEmpty = (html = "") => {
@@ -565,11 +630,11 @@ onMounted(async () => {
   display: inline-block; /* shrink-wraps to text width */
 }
 .note-row .q-btn {
-  visibility: hidden; /* hide by default */
+  visibility: hidden;
 }
 
 .note-row:hover .q-btn {
-  visibility: visible; /* show when row hovered */
+  visibility: visible;
 }
 .tagged-user {
   color: var(--q-primary); /* Apply primary color */
@@ -585,6 +650,11 @@ onMounted(async () => {
   max-height: 200px;
   overflow-y: auto;
 }
+:deep(.edit-note-editor) {
+  max-height: 65vh;
+  display: flex;
+  flex-direction: column;
+}
 /* Keep the edit toolbar visible even when editor loses focus */
 :deep(.edit-note-editor .q-editor__toolbar) {
   display: flex !important;
@@ -592,12 +662,30 @@ onMounted(async () => {
   opacity: 1 !important;
   height: auto !important;
   pointer-events: auto !important;
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: white;
 }
-
 /* Keep toolbar controls visible */
 :deep(.edit-note-editor .q-editor__toolbar .q-btn) {
   display: inline-flex !important;
   visibility: visible !important;
   opacity: 1 !important;
+}
+:deep(.edit-note-editor .q-editor__content) {
+  min-height: 120px;
+  max-height: 50vh;
+  overflow-y: auto;
+}
+/* Show hand cursor when hovering over links */
+:deep(.edit-note-editor .q-editor__content a) {
+  cursor: pointer !important;
+  text-decoration: underline;
+}
+
+:deep(.note-text a) {
+  cursor: pointer !important;
+  text-decoration: underline;
 }
 </style>

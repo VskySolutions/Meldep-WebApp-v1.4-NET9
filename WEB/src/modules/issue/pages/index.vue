@@ -263,8 +263,7 @@
                 /> -->
                 <q-th
                   v-if="!isViewer"
-                  auto-width
-                  class="text-center"
+                  class="text-center checkbox-column"
                 >
                 </q-th>
                 <!-- <q-th v-for="col in props.cols" :key="col.name" :props="props">{{ col.label }}</q-th> -->
@@ -304,7 +303,7 @@
                 </q-td>
                 <q-td
                   v-if="!isViewer"
-                  class="text-center"
+                  class="text-center checkbox-column"
                 >
                   <q-checkbox
                     v-model="props.row.checkboxStatus"

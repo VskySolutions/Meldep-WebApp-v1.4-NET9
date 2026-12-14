@@ -21,8 +21,16 @@ export const usePermissionStore = defineStore("permissions", {
 
   actions: {
     async load (force = false) {
+      // const user = LocalStorage.getItem("user");
+      // const key = `${user?.userId}:${user?.siteId}`;
       const user = LocalStorage.getItem("user");
-      const key = `${user?.userId}:${user?.siteId}`;
+
+      if (!user?.userId || !user?.siteId) {
+        this.reset();
+        return;
+      }
+
+      const key = `${user.userId}:${user.siteId}`;
       if (!force && this.loadedFor === key) return;
 
       try {
