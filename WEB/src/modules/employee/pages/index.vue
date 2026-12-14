@@ -36,7 +36,18 @@
                     <q-card class="q-pa-sm">
                       <div class="row items-center q-mb-sm">
                         <div class="col-lg-5 col-md-5 col-sm-12 col-xs-12">
-                          <label class="Cutomlabel">Active/Inactive</label>
+                          <label class="Cutomlabel">
+                            Active/Inactive
+                            <q-icon
+                              name="o_info"
+                              size="16px"
+                              class="q-ml-xs cursor-pointer text-grey-7"
+                            >
+                              <q-tooltip>
+                                Filter employees based on their active or inactive status in the system.
+                              </q-tooltip>
+                            </q-icon>
+                          </label>
                         </div>
                         <div class="col-lg-7 col-md-7 col-sm-12 col-xs-12">
                           <q-select
@@ -55,7 +66,18 @@
                       </div>
                       <div class="row items-center q-mb-sm">
                         <div class="col-lg-5 col-md-5 col-sm-12 col-xs-12">
-                          <label class="Cutomlabel">Employment Status</label>
+                          <label class="Cutomlabel">
+                            Employment Status
+                            <q-icon
+                              name="o_info"
+                              size="16px"
+                              class="q-ml-xs cursor-pointer text-grey-7"
+                            >
+                              <q-tooltip>
+                                Filter employees based on their current employment status, such as Current or Ex-Employee.
+                              </q-tooltip>
+                            </q-icon>
+                          </label>
                         </div>
                         <div class="col-lg-7 col-md-7 col-sm-12 col-xs-12">
                           <q-select
@@ -76,7 +98,18 @@
                       </div>
                       <div class="row items-center q-mb-sm">
                         <div class="col-lg-5 col-md-5 col-sm-12 col-xs-12">
-                          <label class="Cutomlabel q-mt-sm fs-13">Status Start Date</label>
+                          <label class="Cutomlabel q-mt-sm fs-13">
+                            Status Start Date
+                            <q-icon
+                              name="o_info"
+                              size="16px"
+                              class="q-ml-xs cursor-pointer text-grey-7"
+                            >
+                              <q-tooltip>
+                                Filter employees whose employment status started on or after this date.
+                              </q-tooltip>
+                            </q-icon>
+                          </label>
                         </div>
                         <div class="col-lg-7 col-md-7 col-sm-12 col-xs-12">
                           <div class="input-group q-mx-sm w-100 h-auto">
@@ -98,7 +131,18 @@
                       </div>
                       <div class="row items-center q-mb-sm">
                         <div class="col-lg-5 col-md-5 col-sm-12 col-xs-12">
-                          <label class="Cutomlabel q-mt-sm fs-13">Status End Date</label>
+                          <label class="Cutomlabel q-mt-sm fs-13">
+                            Status End Date
+                            <q-icon
+                              name="o_info"
+                              size="16px"
+                              class="q-ml-xs cursor-pointer text-grey-7"
+                            >
+                              <q-tooltip>
+                                Filter employees whose employment status ended on or after this date, or is still ongoing.
+                              </q-tooltip>
+                            </q-icon>
+                          </label>
                         </div>
                         <div class="col-lg-7 col-md-7 col-sm-12 col-xs-12">
                           <div class="input-group q-mx-sm w-100 h-auto">
