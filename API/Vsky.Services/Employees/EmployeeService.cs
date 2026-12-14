@@ -120,12 +120,15 @@ namespace Vsky.Services.Employees
                     m.EndDate == null
                 ));
             }
-            //Search by FromDate and Todate
+            // Search by Start Date and End Date
             if (statusStartDate != null || statusEndDate != null)
             {
                 query = query.Where(x => x.EmployeeStatuses.Any(m =>
+                    !m.Deleted &&
                     (statusStartDate == null || m.StartDate >= statusStartDate) &&
-                    (statusEndDate == null || m.EndDate == null || m.EndDate >= statusEndDate)
+                    (statusEndDate == null ||
+                        (m.StartDate <= statusEndDate &&
+                         (m.EndDate == null || m.EndDate >= statusEndDate)))
                 ));
             }
 

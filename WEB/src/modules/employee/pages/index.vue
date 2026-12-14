@@ -80,7 +80,7 @@
                         </div>
                         <div class="col-lg-7 col-md-7 col-sm-12 col-xs-12">
                           <div class="input-group q-mx-sm w-100 h-auto">
-                            <q-input v-model="search.statusStartDate" fill-input dense>
+                            <q-input v-model="search.statusStartDate" fill-input dense mask="##/##/####">
                               <template #append>
                                 <q-icon name="o_calendar_month" class="cursor-pointer">
                                   <q-popup-proxy ref="qDateProxy" transition-show="scale" transition-hide="scale">
@@ -102,7 +102,7 @@
                         </div>
                         <div class="col-lg-7 col-md-7 col-sm-12 col-xs-12">
                           <div class="input-group q-mx-sm w-100 h-auto">
-                            <q-input v-model="search.statusEndDate" fill-input dense>
+                            <q-input v-model="search.statusEndDate" fill-input dense mask="##/##/####">
                               <template #append>
                                 <q-icon name="o_calendar_month" class="cursor-pointer">
                                   <q-popup-proxy ref="qDateProxy" transition-show="scale" transition-hide="scale">
@@ -422,18 +422,23 @@ const getEmployees = (props) => {
 
   loading.value = true;
 
+  if (search.value.statusStartDate === "" || search.value.statusStartDate === null || search.value.statusStartDate === undefined) {
+    search.value.statusStartDate = null;
+  } else {
+    search.value.statusStartDate = toDate(search.value.statusStartDate);
+  }
+
+  if (search.value.statusEndDate === "" || search.value.statusEndDate === null || search.value.statusEndDate === undefined) {
+    search.value.statusEndDate = null;
+  } else {
+    search.value.statusEndDate = toDate(search.value.statusEndDate);
+  }
   const payload = {
     page,
     pageSize: rowsPerPage,
     sortBy,
     descending,
-    ...search.value,
-    statusStartDate: search.value.statusStartDate
-      ? toDate(search.value.statusStartDate)
-      : null,
-    statusEndDate: search.value.statusEndDate
-      ? toDate(search.value.statusEndDate)
-      : null
+    ...search.value
   };
 
   employeesService.getEmployees(payload).then((resp) => {

@@ -481,7 +481,9 @@
                             <div>
                               <formSingleSelectDropdown
                                 v-model="editingStatusRow.employeeStatusId"
-                                :options="employeeStatusDropdownSingleSelect.list.value"
+                                :options="employeeStatusDropdownSingleSelect.list.value.filter(
+                                  item => item.text?.trim().toLowerCase() !== 'all'
+                                )"
                                 :filter="employeeStatusDropdownSingleSelect.filter"
                                 :error="editingStatusRowV$.employeeStatusId.$error"
                                 :error-message="editingStatusRowV$.employeeStatusId.$errors[0]?.$message"
@@ -537,7 +539,9 @@
                             <formSingleSelectDropdown
                               v-if="mode == 'editStatus' && editingStatusRow && props.row.id === activeRowId"
                               v-model="editingStatusRow.employeeStatusId"
-                              :options="employeeStatusDropdownSingleSelect.list.value"
+                              :options="employeeStatusDropdownSingleSelect.list.value.filter(
+                                item => item.text?.trim().toLowerCase() !== 'all'
+                              )"
                               :filter="employeeStatusDropdownSingleSelect.filter"
                               :error="editingStatusRowV$.employeeStatusId.$error"
                               :error-message="editingStatusRowV$.employeeStatusId.$errors[0]?.$message"
