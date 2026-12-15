@@ -156,7 +156,7 @@
                               <template #append>
                                 <q-icon name="o_calendar_month" class="cursor-pointer">
                                   <q-popup-proxy ref="qDateProxy" transition-show="scale" transition-hide="scale">
-                                    <q-date v-model="search.ticketToDate" mask="MM/DD/YYYY" :options="disableBeforeStartDate" @update:model-value="() => $refs.qDateProxy.hide()" />
+                                    <q-date v-model="search.ticketToDate" mask="MM/DD/YYYY" @update:model-value="() => $refs.qDateProxy.hide()" />
                                   </q-popup-proxy>
                                 </q-icon>
                               </template>
