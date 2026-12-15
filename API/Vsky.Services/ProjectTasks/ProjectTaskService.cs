@@ -1395,7 +1395,7 @@ namespace Vsky.Services.ProjectTasks
         // Description: This method retrieves a project based on its name and customer ID. It allows an optional exclusion of a project by its ID, which can be useful for scenarios like checking for duplicates. while excluding a specific project. The method returns the first matching project or null if no match is found.
         public async Task<ProjectTask> GetProjectTaskByName(string name, string projectId, string projectModuleId, string id = null)
         {
-            var query = _projectTaskRepository.TableNoTracking.Where(x => !x.Deleted && x.Name.ToLower() == name.ToLower() && x.ProjectId == projectId && x.ProjectModuleId == projectModuleId);
+            var query = _projectTaskRepository.TableNoTracking.Where(x => !x.Deleted && x.Name.ToLower() == name.ToLower() && x.ProjectId == projectId && x.ProjectModuleId == projectModuleId && !x.IsMoved);
 
             if (!string.IsNullOrEmpty(id))
                 query = query.Where(x => x.Id != id);

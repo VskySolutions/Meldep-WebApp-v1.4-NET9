@@ -112,23 +112,51 @@ namespace Vsky.Services.Employees
             if (orgLocationIds != null && orgLocationIds.Any())
                 query = query.Where(x => x.EmployeeOrgLocation.Any(m => orgLocationIds.Contains(m.OrgLocationId)));
 
-            if (employeeStatusId != null && employeeStatusId.Any())
+            //if (employeeStatusId != null && employeeStatusId.Any())
+            //{
+            //    query = query.Where(x => x.EmployeeStatuses.Any(m =>
+            //        !m.Deleted &&
+            //        employeeStatusId.Contains(m.EmployeeStatusId) &&
+            //        m.EndDate == null
+            //    ));
+            //}
+            //// Search by Start Date and End Date
+            //if (statusStartDate != null || statusEndDate != null)
+            //{
+            //    query = query.Where(x => x.EmployeeStatuses.Any(m =>
+            //        !m.Deleted &&
+            //        (statusStartDate == null || m.StartDate >= statusStartDate) &&
+            //        (statusEndDate == null ||
+            //            (m.StartDate <= statusEndDate &&
+            //             (m.EndDate == null || m.EndDate >= statusEndDate)))
+            //    ));
+            //}
+            // Search by Employment Status, Start Date and End Date
+            if ((employeeStatusId != null && employeeStatusId.Any()) ||
+                statusStartDate != null ||
+                statusEndDate != null)
             {
                 query = query.Where(x => x.EmployeeStatuses.Any(m =>
                     !m.Deleted &&
-                    employeeStatusId.Contains(m.EmployeeStatusId) &&
-                    m.EndDate == null
-                ));
-            }
-            // Search by Start Date and End Date
-            if (statusStartDate != null || statusEndDate != null)
-            {
-                query = query.Where(x => x.EmployeeStatuses.Any(m =>
-                    !m.Deleted &&
-                    (statusStartDate == null || m.StartDate >= statusStartDate) &&
-                    (statusEndDate == null ||
-                        (m.StartDate <= statusEndDate &&
-                         (m.EndDate == null || m.EndDate >= statusEndDate)))
+
+                    // Employment Status filter
+                    (employeeStatusId == null ||
+                     !employeeStatusId.Any() ||
+                     employeeStatusId.Contains(m.EmployeeStatusId)) &&
+
+                    // Start Date or End Date filter
+                    (
+                        (
+                            (statusStartDate == null || m.StartDate >= statusStartDate) &&
+                            (statusEndDate == null || m.StartDate < statusEndDate.Value.AddDays(1))
+                        )
+                        ||
+                        (
+                            m.EndDate != null &&
+                            (statusStartDate == null || m.EndDate >= statusStartDate) &&
+                            (statusEndDate == null || m.EndDate < statusEndDate.Value.AddDays(1))
+                        )
+                    )
                 ));
             }
 
