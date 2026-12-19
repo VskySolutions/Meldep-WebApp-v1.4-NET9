@@ -2,7 +2,7 @@
   <div class="rrt q-pa-md">
     <!-- The figures, and the way in: Summary shows every kind; a tile opens that kind below; the open tile, clicked
          again, returns to the summary of every kind. -->
-    <div class="rrt__head">
+    <div v-if="!single" class="rrt__head">
       <div class="rrt__kpis">
         <app-stat-tile label="Summary" :value="linkedTotal" caption="linked items" icon="o_grid_view" color="#37474f" dense clickable :active="entity === 'all'" :loading="!counts" hint="Every kind of linked work at a glance" @click="pick('all')" />
         <app-stat-tile label="Tasks" :value="counts?.tasks ?? 0" :caption="`${counts?.openTasks ?? 0} open`" icon="o_task_alt" color="#1b75ab" dense clickable :active="entity === 'tasks'" :loading="!counts" :hint="tileHint('tasks', 'tasks')" @click="toggle('tasks')" />
@@ -26,6 +26,9 @@
       <q-btn v-if="entity === 'questions' && editable" outline dense no-caps color="primary" icon="o_add" label="Question" @click="addQuestion" />
       <q-btn outline dense no-caps color="primary" icon="o_open_in_new" :label="`All ${current.label.toLowerCase()}`" @click="openFullList()">
         <q-tooltip>Open the {{ current.label.toLowerCase() }} list, filtered to this requirement</q-tooltip>
+      </q-btn>
+      <q-btn v-if="single" flat round dense color="grey-8" icon="o_refresh" aria-label="Refresh" @click="refresh">
+        <q-tooltip>Refresh</q-tooltip>
       </q-btn>
     </div>
 
@@ -223,17 +226,17 @@
     <div v-else class="rrt__work rc-legacy">
       <div v-if="view === 'split'" class="row q-col-gutter-md">
         <div class="col-12 col-md-5">
-          <component :is="current.list" :key="`${entity}-list`" :requirement-id="id" :project-id="projectId" :active-tab="entity" @select="onSelect" @search-change="timesheetSearchModel = $event" />
+          <component :is="current.list" :key="`${entity}-list-${workKey}`" :requirement-id="id" :project-id="projectId" :active-tab="entity" @select="onSelect" @search-change="timesheetSearchModel = $event" />
         </div>
         <div class="col-12 col-md-7">
-          <component :is="current.detail" v-if="selected" :key="`${entity}-${selectedKey}`" v-bind="detailProps" />
+          <component :is="current.detail" v-if="selected" :key="`${entity}-${selectedKey}-${workKey}`" v-bind="detailProps" />
           <q-card v-else flat bordered class="rrt__placeholder">
             <app-empty-state :icon="current.icon" :title="`Select a ${current.singular} to see its details`" />
           </q-card>
         </div>
       </div>
-      <component :is="current.table" v-else-if="view === 'table'" :key="`${entity}-table`" :requirement-id="id" :project-id="projectId" :active-tab="entity" />
-      <component :is="current.summary" v-else :key="`${entity}-summary`" :requirement-id="id" :project-id="projectId" :active-tab="entity" />
+      <component :is="current.table" v-else-if="view === 'table'" :key="`${entity}-table-${workKey}`" :requirement-id="id" :project-id="projectId" :active-tab="entity" />
+      <component :is="current.summary" v-else :key="`${entity}-summary-${workKey}`" :requirement-id="id" :project-id="projectId" :active-tab="entity" />
     </div>
   </div>
 </template>
@@ -268,7 +271,9 @@ const props = defineProps({
   counts: { type: Object, default: null },
   editable: { type: Boolean, default: false },
   // Open on one kind ("tasks", "issues", "testCases", "questions", "actionItems", "time").
-  initialEntity: { type: String, default: "all" }
+  initialEntity: { type: String, default: "all" },
+  // One kind only, as its own tab on the record: its working views without the tiles and the summary.
+  single: { type: Boolean, default: false }
 });
 
 const emit = defineEmits(["changed"]);
@@ -487,7 +492,7 @@ const totalHours = computed(() => Math.round(timesheet.value.reduce((sum, l) => 
 // A refresh reloads the summary and remounts the open working view.
 const workKey = ref(0);
 const refresh = () => {
-  loadAll();
+  if (!props.single) loadAll();
   workKey.value += 1;
   emit("changed");
 };
@@ -497,7 +502,7 @@ const addQuestion = () => onQuestionAnswersAdd(projectId.value, props.id, refres
 
 watch(() => props.id, () => {
   selected.value = null;
-  loadAll();
+  if (!props.single) loadAll();
 }, { immediate: true });
 
 defineExpose({ reload: loadAll, pick });

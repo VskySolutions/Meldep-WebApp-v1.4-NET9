@@ -904,6 +904,26 @@ namespace Vsky.Services.Timesheets
         }
         #endregion
 
+        #region GetTimesheetHoursForDate
+        // Title: GetTimesheetHoursForDate
+        // Description: The hours the employee has entered on the timesheet of one date (all its lines that are not deleted), used by Time In - Out to show the day's timesheet hours.
+        public async Task<decimal> GetTimesheetHoursForDate(string siteId, string employeeId, DateTime timesheetDate)
+        {
+            var from = timesheetDate.Date;
+            var toExclusive = from.AddDays(1);
+
+            return await _timesheetLinerepository.TableNoTracking
+                .Where(l =>
+                    !l.Deleted &&
+                    l.Timesheet != null &&
+                    !l.Timesheet.Deleted &&
+                    l.Timesheet.SiteId == siteId &&
+                    l.Timesheet.EmployeeId == employeeId &&
+                    l.Timesheet.TimesheetDate >= from && l.Timesheet.TimesheetDate < toExclusive)
+                .SumAsync(l => (decimal?)l.Hours) ?? 0m;
+        }
+        #endregion
+
         #region HasTimesheetForDate
         public async Task<bool> HasTimesheetForDate(
             string siteId,

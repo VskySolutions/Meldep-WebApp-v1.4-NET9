@@ -13,7 +13,6 @@
       ref="recordRef"
       :id="id"
       :initial-tab="initialTab"
-      :initial-entity="initialEntity"
       :crumbs="crumbs"
       :back-to="{ name: 'requirement-v2' }"
       :page-note="PAGE_NOTE"
@@ -35,7 +34,7 @@ import RequirementRecord from "modules/requirement-v2/components/RequirementReco
 
 const PAGE_NOTE =
   "The requirement's own page: what it is, its Requirement Log and notes, everything linked to it (tasks, issues, " +
-  "test cases, Q&A, action items and time, in the Related tab as a summary or as working views), " +
+  "test cases, Q&A, action items and timesheet, each on its own tab), " +
   "its documents, data mappings and history.";
 
 const route = useRoute();
@@ -44,15 +43,16 @@ const user = useAuthStore().user;
 
 const id = computed(() => route.params.id || route.query.id || history.state?.requirementId || "");
 
-// The old Dashboard / Workbench / Workspace tabs live on in the Related tab; "All fields" (info) is part
-// of Overview.
-const LEGACY_TABS = { dashboard: "related", workbench: "related", workspace: "related", info: "overview" };
+// The Related tab (and the old Dashboard / Workbench / Workspace tabs before it) is now one tab per kind of
+// linked work: an old link's ?related=tasks opens that kind's tab, and one without it opens Overview, whose
+// summary cards lead to each. "All fields" (info) is part of Overview.
+const LEGACY_TABS = { related: "overview", dashboard: "overview", workbench: "overview", workspace: "overview", info: "overview" };
+const RELATED_TABS = { questions: "qa", actionItems: "action-items", tasks: "tasks", time: "timesheet", testCases: "test-cases", issues: "issues" };
 const initialTab = computed(() => {
   const tab = String(route.query.tab || "overview");
-  return LEGACY_TABS[tab] || tab;
+  if (LEGACY_TABS[tab]) return RELATED_TABS[route.query.related] || LEGACY_TABS[tab];
+  return tab;
 });
-// ?related=tasks opens the Related tab on one kind of linked work.
-const initialEntity = computed(() => String(route.query.related || "all"));
 const recordRef = ref(null);
 
 // The trail up to the list; the record header adds its own number as the last crumb. Back itself

@@ -27,7 +27,14 @@
                   <div class="q-mb-xs">  {{ line.type.dropDownValue === 'Break' ? 'Break Time' :
                     line.type.dropDownValue === 'Time Adjustment' ? 'Time Adjustment Time' :
                     line.type.dropDownValue === 'Work From Home' ? 'Duration' : '' }}</div>
-                  <div class="text-black">{{ line.timeInMinutes ? formatMinutesToHours(line.timeInMinutes) : "-" }}</div>
+                  <div v-if="line.isOngoing" class="text-black">
+                    <q-badge color="orange-8" class="q-mr-xs">
+                      <q-icon name="o_directions_walk" size="12px" class="q-mr-xs" />On Break
+                    </q-badge>
+                    <live-duration :seconds="breakSecondsOf(line)" :since="line.receivedAt" running /> so far
+                  </div>
+                  <div v-else-if="line.isTimeClock" class="text-black">{{ durationText(breakSecondsOf(line)) }}</div>
+                  <div v-else class="text-black">{{ line.timeInMinutes ? formatMinutesToHours(line.timeInMinutes) : "-" }}</div>
                 </div>
                 <div class="col-12 col-sm-6 col-md-6">
                   <div class="q-mb-xs">Message</div>
@@ -46,8 +53,33 @@
                   </div>
                 </div>
                 <div v-if="line.approvers?.person?.fullName && line.approvers.person.fullName.trim() !== ''" class="col-12 col-sm-6 col-md-6">
-                  <div class="q-mb-xs">Approved By</div>
+                  <div class="q-mb-xs">{{ line.isTimeClock ? "Permission By" : "Approved By" }}</div>
                   <div class="text-black">{{ line.approvers.person.fullName }}</div>
+                </div>
+                <div v-else-if="line.isTimeClock" class="col-12 col-sm-6 col-md-6">
+                  <div class="q-mb-xs">Permission By</div>
+                  <div class="text-black">-</div>
+                </div>
+              </div>
+              <!-- A break taken with Time In - Out also has its real start and end. -->
+              <div v-if="line.isTimeClock" class="row q-col-gutter-x-md q-mb-md">
+                <div class="col-12 col-sm-6 col-md-6">
+                  <div class="q-mb-xs">Start Time</div>
+                  <div class="text-black">{{ line.startText || "-" }}</div>
+                </div>
+                <div class="col-12 col-sm-6 col-md-6">
+                  <div class="q-mb-xs">End Time</div>
+                  <div class="text-black">{{ line.isOngoing ? "On break now" : (line.endText || "-") }}</div>
+                </div>
+              </div>
+              <div v-if="line.isTimeClock" class="row q-col-gutter-x-md q-mb-md">
+                <div class="col-12 col-sm-6 col-md-6">
+                  <div class="q-mb-xs">Status</div>
+                  <div class="text-black">{{ line.isOngoing ? "In progress" : "Completed" }}</div>
+                </div>
+                <div class="col-12 col-sm-6 col-md-6">
+                  <div class="q-mb-xs">Recorded With</div>
+                  <div class="text-black">Time In - Out</div>
                 </div>
               </div>
               <div class="row q-col-gutter-x-md q-mb-md">
@@ -117,6 +149,9 @@ import _ from "lodash";
 
 import movementRegisterService from "../movementRegister.service";
 import siteService from "modules/sites/site.service";
+import { breakSecondsOf } from "../timeClockBreaks";
+import { durationText } from "modules/timeInTimeOut/duration";
+import LiveDuration from "modules/timeInTimeOut/components/LiveDuration.vue";
 
 // Common variables
 const loading = ref(true);
@@ -161,7 +196,13 @@ const model = ref({
 });
 
 // Props values i.e. come from query string
-const props = defineProps({ id: { type: String, default: "" }, detailId: { type: String, default: "" } });
+// timeClockBreak: a break taken with Time In - Out, as the Movement Register lists it (timeClockBreaks.js), with
+// its date. It is shown as it is: it is not a Movement Register record, so there is nothing to read or log.
+const props = defineProps({
+  id: { type: String, default: "" },
+  detailId: { type: String, default: "" },
+  timeClockBreak: { type: Object, default: null }
+});
 
 const columns = ref([
   { name: "columnName", label: "Field Name", field: "columnName", align: "left", sortable: false },
@@ -214,8 +255,26 @@ const formatMinutesToHours = (minutes) => {
 
 // On page rendering
 onMounted(() => {
+  if (props.timeClockBreak) {
+    showTimeClockBreak(props.timeClockBreak);
+    return;
+  }
   getMovementRegisterDetails();
   getSiteModifiedLogs();
 });
+
+function showTimeClockBreak (line) {
+  model.value = {
+    id: line.id,
+    date: line.date,
+    deleted: false,
+    movementRegisterDetails: [{
+      ...line,
+      createdBy: { person: { fullName: line.employees?.person?.fullName || "" } },
+      createdOnUtc: line.date && line.startText ? `${line.date} ${line.startText}` : ""
+    }]
+  };
+  loading.value = false;
+}
 
 </script>

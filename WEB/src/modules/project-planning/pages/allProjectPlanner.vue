@@ -1215,7 +1215,15 @@
                                     </div>
                                     <div>
                                     <q-btn
-                                      v-if="isProject" icon="o_more_vert" flat dense no-caps class="text-primary q-ml-sm" size="sm" style="padding: 0px 3px;min-height: 25px;border: 1px solid #757575;border-radius: 5px;"
+                                      v-if="isProject"
+                                      icon="o_more_vert"
+                                      flat
+                                      dense
+                                      no-caps
+                                      class="text-primary q-ml-sm"
+                                      size="sm"
+                                      style="padding: 0px 3px; min-height: 25px; border: 1px solid #757575; border-radius: 5px;"
+                                      @click.stop
                                     >
                                         <q-menu>
                                           <q-list style="min-width: 200px">
@@ -1989,6 +1997,26 @@
                                                   </q-item-section>
                                                 </q-item>
                                                 <q-item
+                                                  v-if="props.row.isEditable && props.row.status != 'Close'"
+                                                  v-ripple
+                                                  clickable
+                                                  @click="onProjectTaskCopyToRequirement(
+                                                    props.row.id,
+                                                    props.row.name,
+                                                    props.row.project.id,
+                                                    props.row.projectModuleId,
+                                                    props.row.requirementId,
+                                                    refreshRequirementList
+                                                  )"
+                                                >
+                                                  <q-item-section avatar>
+                                                    <q-icon name="o_post_add" size="xs" />
+                                                  </q-item-section>
+                                                  <q-item-section>
+                                                    Copy to Requirement
+                                                  </q-item-section>
+                                                </q-item>
+                                                <q-item
                                                   v-if="props.row.isEditable && props.row.status != 'Close' && (!props.row.hasTimesheet || hasOnlyAdminRole)"
                                                   v-ripple
                                                   clickable
@@ -2055,7 +2083,7 @@
                             <div v-else class="text-grey text-caption q-pa-sm">Select a requirement to view tasks</div>
                           </template>
                           <template #after>
-                            <div v-if="selectedTask">
+                            <div v-if="selectedModule && selectedRequirement && selectedTask">
                               <q-toolbar class="bg-green-2 column q-pa-sm">
                                 <div class="row items-center justify-between q-gutter-sm full-width">
                                   <div>
@@ -2686,6 +2714,7 @@ import {
   onProjectTaskCopy,
   onProjectTaskMove,
   onProjectTaskMoveToProjectModule,
+  onProjectTaskCopyToRequirement,
   onProjectTaskAddBulk,
   onProjectTaskEditBulk,
   onProjectTaskWeeklyPlanAddEdit
@@ -2977,8 +3006,8 @@ const refreshProjectTaskList = () => {
   getTaskListByModuleId({ pagination: projectTasksPagination.value });
 };
 
-const refreshProjectTaskActivityList = () => {
-  getActivitiesByTask({ pagination: projectActivitiesPagination.value });
+const refreshProjectTaskActivityList = async () => {
+  await getActivitiesByTask({ pagination: projectActivitiesPagination.value });
 };
 
 const refreshProjectNameDropdown = () => {
@@ -3389,6 +3418,7 @@ async function loadRequirements(projectId, moduleId) {
   projectTasks.value = [];
   projectActivities.value = [];
   filteredActivities.value = [];
+  filteredTaskRows.value = [];
 
   if (showRequirementsFilter.value === true) {
     showRequirementsFilter.value = false;
@@ -3475,14 +3505,20 @@ const onClearRequirement = () => {
 
 const requirementStatusMap = ref({});
 async function handleRequirementPopupShow (rowId, requirementStatusLabel, projectStatusLabel) {
-  if (requirementStatusMap.value[rowId]) return;
+  // if (requirementStatusMap.value[rowId]) return;
+  try {
+    if (!dropdownMasterCache.value["Requirement Status"]) {
+      await getDropDownTaskStatus("Requirement Status");
+    }
 
-  if (!dropdownMasterCache.value["Requirement Status"]) {
-    await getDropDownTaskStatus("Requirement Status");
+    requirementStatusMap.value[rowId] = buildStatusList(
+      "Requirement Status",
+      requirementStatusLabel,
+      projectStatusLabel
+    );
+  } catch (error) {
+    console.error("Error loading requirement statuses:", error);
   }
-
-  requirementStatusMap.value[rowId] =
-    buildStatusList("Requirement Status", requirementStatusLabel, projectStatusLabel);
 }
 
 //  --------------------------------------------------------------------------------------------------------------------------------------------------
@@ -3955,7 +3991,6 @@ const getActivitiesByTask = async (props) => {
       }
     });
     const resp = await allProjectPlannerService.getAllProjectsActivityPlannerList(payload);
-    projectActivities.value = resp.data;
     projectActivities.value = resp.data.map(activity => {
       return {
         ...activity,
@@ -4004,7 +4039,7 @@ async function LoadTaskActivities (projectTaskId) {
     searchProjectActivity.value.projectTaskId = projectTaskId;
     storedTaskName.value = TaskName;
     try {
-      refreshProjectTaskActivityList();
+      await refreshProjectTaskActivityList();
       // Save the updated state to local storage
       const updated = {
         ...getOutlookState(),
@@ -4021,7 +4056,6 @@ async function LoadTaskActivities (projectTaskId) {
 
       };
       saveOutlookState(updated);
-
       taskIds.value = [];
     } catch (error) {
       console.error("Error loading task activities:", error);
@@ -4116,29 +4150,37 @@ const onRemoveTaskActivity = (row) => {
 };
 
 // update activity status
-function onSubmitActivityStatus (id, activityStatusId) {
+async function onSubmitActivityStatus (id, activityStatusId) {
   const payload = {
     activityIds: [id],
     activityStatusId
   };
-  setTimeout(function () {
-    activitiesService.updateTaskActivityStatus(payload).then(resp => {
-      notifySuccess({ message: "Activity status is saved successfully." });
-      refreshProjectTaskActivityList();
+  try {
+    await activitiesService.updateTaskActivityStatus(payload);
+
+    notifySuccess({
+      message: "Activity status is saved successfully."
     });
-  });
+
+    await refreshProjectTaskActivityList();
+  } catch (error) {
+    console.error("Error updating activity status:", error);
+  }
 }
 
 const projectActivityStatusMap = ref({});
 async function handleActivityPopupShow (rowId, activityStatusLabel, projectStatusLabel) {
-  if (projectActivityStatusMap.value[rowId]) return;
+  // if (projectActivityStatusMap.value[rowId]) return;
+  try {
+    if (!dropdownMasterCache.value["Activity Status"]) {
+      await getDropDownTaskStatus("Activity Status");
+    }
 
-  if (!dropdownMasterCache.value["Activity Status"]) {
-    await getDropDownTaskStatus("Activity Status");
+    projectActivityStatusMap.value[rowId] =
+      buildStatusList("Activity Status", activityStatusLabel, projectStatusLabel);
+  } catch (error) {
+    console.error("Error loading requirement statuses:", error);
   }
-
-  projectActivityStatusMap.value[rowId] =
-    buildStatusList("Activity Status", activityStatusLabel, projectStatusLabel);
 }
 
 const prevState = ref({
@@ -4969,14 +5011,18 @@ const ShowCompletedPA = () => {
 
 const projectTaskStatusMap = ref({});
 async function handleTaskPopupShow (rowId, taskStatusLabel, projectStatusLabel) {
-  if (projectTaskStatusMap.value[rowId]) return;
+  // if (projectTaskStatusMap.value[rowId]) return;
 
-  if (!dropdownMasterCache.value["Task Status"]) {
-    await getDropDownTaskStatus("Task Status");
+  try {
+    if (!dropdownMasterCache.value["Task Status"]) {
+      await getDropDownTaskStatus("Task Status");
+    }
+
+    projectTaskStatusMap.value[rowId] =
+      buildStatusList("Task Status", taskStatusLabel, projectStatusLabel);
+  } catch (error) {
+    console.error("Error loading requirement statuses:", error);
   }
-
-  projectTaskStatusMap.value[rowId] =
-    buildStatusList("Task Status", taskStatusLabel, projectStatusLabel);
 }
 
 const dropdownMasterCache = ref({});

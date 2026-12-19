@@ -81,6 +81,12 @@ export default {
   copyTaskToProjectModules (model) {
     return http.post("/project-tasks/copyTaskToProjectModules", model).then(response => response.data);
   },
+  copyTaskToRequirement(model) {
+    return http.post(
+      "project-tasks/copyTaskToRequirement",
+      model
+    );
+  },
   updateTaskStatus (id, taskId, statusId) {
     return http.put(`/project-tasks/${id}/${taskId}/${statusId}`, statusId).then(response => response.data);
   },

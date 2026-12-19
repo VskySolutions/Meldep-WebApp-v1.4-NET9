@@ -1,14 +1,23 @@
 import { http } from "boot/axios";
 
+// The Time In - Out card shows a refused action in its own message line, so these skip the error toast.
+const SILENT = { silent: true };
+
 export default {
-  getAllTimeInTimeOut (model) {
-    return http.post("/time-in-time-out/list", model).then(response => response.data);
+  // config: optional axios config, e.g. { silent: true } where a failure is reported in place.
+  getAllTimeInTimeOut (model, config) {
+    return http.post("/time-in-time-out/list", model, config).then(response => response.data);
   },
   getTimeInTimeOut (id) {
     return http.get(`/time-in-time-out/${id}`).then(response => response.data);
   },
-  getTimeInTimeOutDetails (id) {
-    return http.get(`/time-in-time-out/details/${id}`).then(response => response.data);
+  // Read only: Time In - Out breaks that started on the site-local days from..to ("yyyy-MM-dd"), shaped for the
+  // Movement Register. query: { from, to, employeeId, createdBy }.
+  getMovementRegisterBreaks (query, config) {
+    return http.get("/time-in-time-out/movement-register-breaks", { ...config, params: query }).then(response => response.data);
+  },
+  getTimeInTimeOutDetails (id, config) {
+    return http.get(`/time-in-time-out/details/${id}`, config).then(response => response.data);
   },
   getTimeInTimeOutDetailsByEmployeeId (employeeId) {
     return http.get(`/time-in-time-out/${employeeId}`).then(response => response.data);
@@ -29,36 +38,20 @@ export default {
     return http.get("/time-in-time-out/my/status", { silent }).then(response => response.data);
   },
   timeIn () {
-    return http.post("/time-in-time-out").then(response => response.data);
+    return http.post("/time-in-time-out", null, SILENT).then(response => response.data);
   },
-  // addLunch / addDinner: the employee confirmed, at the time-out, a meal break that was not logged.
+  // Allowed only once every break is ended and the day's timesheet is filled; the server checks both.
   // note: an optional message saved with the session.
-  timeOut (id, { addLunch = false, addDinner = false, note = "" } = {}) {
-    return http.put(`/time-in-time-out/${id}`, { addLunch, addDinner, note }).then(response => response.data);
+  timeOut (id, { note = "" } = {}) {
+    return http.put(`/time-in-time-out/${id}`, { note }, SILENT).then(response => response.data);
   },
-  startBreak (id, breakReason) {
-    return http.post(`/time-in-time-out/${id}/break/start`, { breakReason }).then(response => response.data);
-  },
-  // A break taken but not clocked: { startTime: "13:00", endTime: "13:45", breakReason } in site time.
-  addPastBreak (id, model) {
-    return http.post(`/time-in-time-out/${id}/break/add`, model).then(response => response.data);
-  },
-  // Gate pass: logged for the minutes chosen, { minutes, purpose }; changed the same way.
-  logGatePass (id, model) {
-    return http.post(`/time-in-time-out/${id}/gate-pass`, model).then(response => response.data);
-  },
-  updateGatePass (id, breakId, model) {
-    return http.put(`/time-in-time-out/${id}/gate-pass/${breakId}`, model).then(response => response.data);
-  },
-  // Cancels a logged lunch, dinner or gate pass (the entries without a timer), by its id.
-  cancelLoggedBreak (id, breakId, cancelReason) {
-    return http.put(`/time-in-time-out/${id}/break/${breakId}/cancel`, { cancelReason }).then(response => response.data);
-  },
-  cancelBreak (id, cancelReason) {
-    return http.put(`/time-in-time-out/${id}/break/cancel`, { cancelReason }).then(response => response.data);
+  // breakReason: "Commute Break", "Walking Break", "Personal Break" or "Other" (with otherReason).
+  // approverById: Permission By, an employee from employees/leave-approver/list (as on the Movement Register break).
+  startBreak (id, { breakReason, otherReason = "", approverById }) {
+    return http.post(`/time-in-time-out/${id}/break/start`, { breakReason, otherReason, approverById }, SILENT).then(response => response.data);
   },
   endBreak (id) {
-    return http.put(`/time-in-time-out/${id}/break/end`).then(response => response.data);
+    return http.put(`/time-in-time-out/${id}/break/end`, null, SILENT).then(response => response.data);
   },
   deleteTimeInTimeOut (id) {
     return http.delete(`/time-in-time-out/${id}`).then(response => response.data);

@@ -67,9 +67,77 @@ namespace Vsky.Services.TimeInTimeOuts
             if (timeInTimeOutIds == null || timeInTimeOutIds.Count == 0)
                 return new List<TimeInTimeOutBreakDetail>();
 
+            // Read only (the Time In - Out card): projected, with the Permission By employee's name.
             return await _timeInTimeOutBreakDetailRepository.TableNoTracking
                 .Where(x => timeInTimeOutIds.Contains(x.TimeInTimeOutId) && !x.Deleted)
                 .OrderBy(x => x.CreatedOnUtc)
+                .Select(x => new TimeInTimeOutBreakDetail
+                {
+                    Id = x.Id,
+                    TimeInTimeOutId = x.TimeInTimeOutId,
+                    BreakOut = x.BreakOut,
+                    BreakIn = x.BreakIn,
+                    TotalBreak = x.TotalBreak,
+                    BreakReason = x.BreakReason,
+                    ApproverById = x.ApproverById,
+                    ApproverByName = x.Approver == null ? null : x.Approver.Person.FirstName + " " + x.Approver.Person.LastName,
+                    CreatedOnUtc = x.CreatedOnUtc,
+                    Deleted = x.Deleted
+                })
+                .ToListAsync();
+        }
+        #endregion
+
+        #region GetBreaksOfSiteNear
+        // Title: GetBreaksOfSiteNear
+        // Description: Read only, for the Movement Register: the site's non-deleted Time In - Out breaks of the sessions
+        // timed in between the two dates (UTC dates, both included), plus those of every session still open, with the
+        // employee's and the Permission By employee's names. The caller keeps the breaks that start in its range: the
+        // start is stored as text, so it is not compared in the database.
+        public async Task<List<TimeInTimeOutBreakDetail>> GetBreaksOfSiteNear(string siteId, DateTime fromDate, DateTime toDate, string employeeId, string createdById)
+        {
+            var query = _timeInTimeOutBreakDetailRepository.TableNoTracking
+                .Where(x => !x.Deleted
+                    && x.TimeInTimeOut.SiteId == siteId
+                    && !x.TimeInTimeOut.Deleted
+                    && x.TimeInTimeOut.TimeInDate != null
+                    && ((x.TimeInTimeOut.TimeInDate >= fromDate.Date && x.TimeInTimeOut.TimeInDate <= toDate.Date)
+                        || x.TimeInTimeOut.TimeOutDate == null));
+
+            if (!string.IsNullOrWhiteSpace(employeeId))
+                query = query.Where(x => x.TimeInTimeOut.EmployeeId == employeeId);
+
+            if (!string.IsNullOrWhiteSpace(createdById))
+                query = query.Where(x => x.CreatedById == createdById);
+
+            return await query
+                .Select(x => new TimeInTimeOutBreakDetail
+                {
+                    Id = x.Id,
+                    TimeInTimeOutId = x.TimeInTimeOutId,
+                    BreakOut = x.BreakOut,
+                    BreakIn = x.BreakIn,
+                    BreakReason = x.BreakReason,
+                    ApproverById = x.ApproverById,
+                    ApproverByName = x.Approver == null ? null : x.Approver.Person.FirstName + " " + x.Approver.Person.LastName,
+                    CreatedById = x.CreatedById,
+                    CreatedOnUtc = x.CreatedOnUtc,
+                    Deleted = x.Deleted,
+                    TimeInTimeOut = new TimeInTimeOut
+                    {
+                        Id = x.TimeInTimeOutId,
+                        EmployeeId = x.TimeInTimeOut.EmployeeId,
+                        Employee = new Employee
+                        {
+                            Id = x.TimeInTimeOut.EmployeeId,
+                            Person = new Person
+                            {
+                                FirstName = x.TimeInTimeOut.Employee.Person.FirstName,
+                                LastName = x.TimeInTimeOut.Employee.Person.LastName
+                            }
+                        }
+                    }
+                })
                 .ToListAsync();
         }
         #endregion

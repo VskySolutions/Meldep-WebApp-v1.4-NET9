@@ -100,6 +100,10 @@ namespace Vsky.Services.Timesheets
         Task<List<DateTime>> GetFilledTimesheetDates(string siteId, string employeeId, DateTime fromDate, DateTime toDate);
         #endregion
 
+        #region GetTimesheetHoursForDate
+        Task<decimal> GetTimesheetHoursForDate(string siteId, string employeeId, DateTime timesheetDate);
+        #endregion
+
         #region HasTimesheetForDate
         Task<bool> HasTimesheetForDate(
             string siteId,

@@ -251,6 +251,7 @@
           <q-tr
             v-for="(line) in props.row.details"
             :key="line.id"
+            :class="line.isOngoing ? 'bg-orange-1' : ''"
           >
             <q-td class="text-left">
               {{ line.employees?.person?.fullName }}
@@ -264,12 +265,18 @@
               {{ line.message }}<span v-if="line.wfhDuration?.dropDownText">
                 ({{ line.wfhDuration?.dropDownText }})
               </span>
+              <div v-if="line.isTimeClock" class="text-caption text-grey-7">{{ line.timeClockText }}</div>
             </q-td>
             <q-td class="text-left">
               {{ line.approvers?.person?.fullName }}
             </q-td>
             <q-td class="text-right">
-              {{ line.timeInMinutes }}
+              <q-badge v-if="line.isOngoing" color="orange-8" class="q-px-sm q-py-xs">
+                <q-icon name="o_directions_walk" size="14px" class="q-mr-xs" />On Break · <live-duration class="q-ml-xs" :seconds="breakSecondsOf(line)" :since="line.receivedAt" running />
+                <q-tooltip>Break started at {{ line.startText }} and is still running</q-tooltip>
+              </q-badge>
+              <template v-else-if="line.isTimeClock">{{ durationText(breakSecondsOf(line)) }}</template>
+              <template v-else>{{ line.timeInMinutes }}</template>
             </q-td>
           </q-tr>
           <q-tr v-if="props.pageIndex === rows.length - 1">
@@ -289,6 +296,9 @@ import { getLocalStorage, setLocalStorage, clearLocalStorage } from "assets/util
 import commonService from "src/services/common.service";
 import employeesService from "src/modules/employee/employee.service";
 import movementRegisterService from "../movementRegister.service";
+import { loadTimeClockBreakLines, dayKey, addDays, breakSecondsOf } from "../timeClockBreaks";
+import { durationText } from "modules/timeInTimeOut/duration";
+import LiveDuration from "modules/timeInTimeOut/components/LiveDuration.vue";
 
 // Common variables
 const loading = ref(true);
@@ -338,18 +348,135 @@ const getAllMovementRegisters = (props) => {
   search.value.fromDate = isValidDate(search.value.fromDate) ? search.value.fromDate : null;
   const payload = { page, pageSize: rowsPerPage, sortBy, descending, ...search.value };
   setLocalStorage(localStorageKey, search.value);
-  movementRegisterService.getAllMovementRegisters(payload).then((resp) => {
-    rows.value = resp.data;
+  const request = ++latestRequest;
+  movementRegisterService.getAllMovementRegisters(payload).then(async (resp) => {
+    const groups = await withTimeClockBreaks(resp.data || [], payload, resp.total);
+    // A newer search has started meanwhile: its answer is the one to show.
+    if (request !== latestRequest) return;
+    rows.value = groups;
     pagination.value.page = page;
     pagination.value.rowsPerPage = rowsPerPage;
     pagination.value.sortBy = sortBy;
     pagination.value.descending = descending;
     pagination.value.rowsNumber = resp.total;
   }).finally(() => {
+    if (request !== latestRequest) return;
     loading.value = false;
     searchLoader.value = false;
   });
 };
+
+// ----------------------------
+// Breaks from Time In - Out
+// ----------------------------
+// The register's pages hold its own entries, newest first. Breaks taken on the Time In - Out card are added to
+// the page whose dates they fall on: a page covers the days from its oldest date up to (not including) the
+// oldest date of the page before it, and the first page up to today. Every day belongs to exactly one page,
+// days with only Time In - Out breaks included. They are shown only; they stay Time In - Out records.
+let latestRequest = 0;
+const DEFAULT_DAYS_BACK = 30;
+
+function dateKeyOfInput (value) {
+  return isValidDate(value) ? dayKey(value) : null;
+}
+
+async function withTimeClockBreaks (groups, payload, total) {
+  try {
+    // Only breaks: with a Type filter other than Break there is nothing to add.
+    if (payload.typeId) await typeListLoaded?.catch(() => {});
+    const typeText = movementRegisterTypeListFilter.value.find((item) => item.value === payload.typeId)?.text;
+    if (payload.typeId && typeText !== "Break") return groups;
+
+    const fromFilter = dateKeyOfInput(payload.fromDate);
+    const toFilter = dateKeyOfInput(payload.toDate);
+    const pageKeys = groups.map((group) => dayKey(group.date)).filter((key) => key != null);
+    const isLastPage = payload.page * payload.pageSize >= (total || 0);
+
+    // Upper end (excluded): the previous page's oldest date, or nothing on the first page.
+    let toKey = toFilter != null ? addDays(toFilter, 1) : null;
+    if (payload.page > 1) {
+      const previous = await movementRegisterService.getAllMovementRegisters({
+        ...payload,
+        page: (payload.page - 1) * payload.pageSize,
+        pageSize: 1
+      });
+      const boundary = dayKey(previous?.data?.[0]?.date);
+      if (boundary != null) toKey = toKey == null ? boundary : Math.min(toKey, boundary);
+    }
+
+    // Lower end: this page's oldest date; on the last page, down to the From Date (or the last 30 days).
+    let fromKey = pageKeys.length ? Math.min(...pageKeys) : null;
+    if (isLastPage) {
+      const fallback = addDays(dayKey(todayText()), -DEFAULT_DAYS_BACK);
+      fromKey = fromFilter ?? (fromKey != null ? Math.min(fromKey, fallback) : fallback);
+    }
+    if (fromFilter != null) fromKey = Math.max(fromKey, fromFilter);
+    if (fromKey == null || (toKey != null && toKey <= fromKey)) return groups;
+
+    const byDate = await loadTimeClockBreakLines({
+      createdBy: payload.createdBy,
+      employeeId: payload.createdBy === "Created By Me" ? "" : payload.employeeId,
+      fromKey,
+      toKey
+    });
+    return mergeTimeClockLines(groups, byDate, payload);
+  } catch {
+    // The register's own entries are shown whatever happens to the Time In - Out ones.
+    return groups;
+  }
+}
+
+function todayText () {
+  const now = new Date();
+  return `${String(now.getMonth() + 1).padStart(2, "0")}/${String(now.getDate()).padStart(2, "0")}/${now.getFullYear()}`;
+}
+
+// The register's search, applied to the added lines the way the server applies it to its own.
+function matchesSearch (line, date, text) {
+  if (!text) return true;
+  const needle = text.toLowerCase();
+  return [line.employees?.person?.fullName, line.approvers?.person?.fullName, line.message, line.type?.dropDownValue, String(line.timeInMinutes), date]
+    .some((value) => (value || "").toLowerCase().includes(needle));
+}
+
+// The register's column sort, applied to a date's lines once the added ones are in.
+const lineSorters = {
+  employeeName: (line) => line.employees?.person?.fullName || "",
+  approverName: (line) => line.approvers?.person?.fullName || "",
+  type: (line) => line.type?.dropDownValue || "",
+  message: (line) => line.message || "",
+  timeInMinutes: (line) => Number(line.timeInMinutes) || 0
+};
+
+function mergeTimeClockLines (groups, byDate, payload) {
+  const merged = groups.map((group) => ({ ...group, details: [...(group.details || [])] }));
+  for (const [date, lines] of Object.entries(byDate)) {
+    const found = lines.filter((line) => matchesSearch(line, date, payload.searchText));
+    if (!found.length) continue;
+    // Running breaks first, then the latest start first.
+    found.sort((a, b) => (b.isOngoing - a.isOngoing) || ((b.startSortKey || 0) - (a.startSortKey || 0)));
+    let group = merged.find((item) => item.date === date);
+    if (!group) {
+      group = { date, details: [] };
+      merged.push(group);
+    }
+    group.details.push(...found);
+  }
+
+  const sorter = lineSorters[payload.sortBy];
+  if (sorter) {
+    for (const group of merged) {
+      group.details.sort((a, b) => {
+        const x = sorter(a);
+        const y = sorter(b);
+        const order = typeof x === "number" ? x - y : String(x).localeCompare(String(y));
+        return payload.descending ? -order : order;
+      });
+    }
+  }
+  // Newest date first, as the register lists them.
+  return merged.sort((a, b) => (dayKey(b.date) || 0) - (dayKey(a.date) || 0));
+}
 
 // Search records as per parameters
 const onSearch = () => {
@@ -404,8 +531,9 @@ function getAllEmployeesListForDropdownFilter (val, update, abort) {
 // Get all issue priority List
 const movementRegisterTypeList = ref([]);
 const movementRegisterTypeListFilter = ref([]);
+let typeListLoaded = null;
 function getAllMovementRegisterTypeListForDropdown (typeName) {
-  commonService.getDropDown(typeName).then((resp) => {
+  typeListLoaded = commonService.getDropDown(typeName).then((resp) => {
     const responseData = resp.map((item) => ({ text: item.dropdownValue, value: item.id }));
     movementRegisterTypeList.value = responseData;
     movementRegisterTypeListFilter.value = responseData;

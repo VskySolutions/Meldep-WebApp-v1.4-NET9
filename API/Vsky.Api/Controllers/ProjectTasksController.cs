@@ -683,7 +683,7 @@ namespace Vsky.Api.Controllers
                     var SiteData = await _siteService.GetById(SiteId);
                     var GetDateTime = _siteService.GetDateTime(SiteData.TimeZone);
 
-                    var exists = _taskService.GetProjectTaskByName(model.Name, model.ProjectId, model.ProjectModuleId);
+                    var exists = _taskService.GetProjectTaskByName(model.Name, model.ProjectId, model.ProjectModuleId, model.RequirementId);
                     if (exists != null)
                         return BadRequest(new BadRequestError("Task name already exists, try with another."));
 
@@ -980,7 +980,7 @@ namespace Vsky.Api.Controllers
                     var GetDateTime = _siteService.GetDateTime(SiteData.TimeZone);
 
                     //Check if the project module already exists
-                    var exists = await _taskService.GetProjectTaskByName(model.Name, model.ProjectId, model.ProjectModuleId);
+                    var exists = await _taskService.GetProjectTaskByName(model.Name, model.ProjectId, model.ProjectModuleId, model.RequirementId);
                     if (exists != null)
                         return BadRequest(new BadRequestError("Project task already exists"));
 
@@ -1289,7 +1289,7 @@ namespace Vsky.Api.Controllers
                     if (entity == null)
                         return BadRequest(new BadRequestError("No project task found with the specified id."));
 
-                    var exists = await _taskService.GetProjectTaskByName(model.Name, model.ProjectId, id);
+                    var exists = await _taskService.GetProjectTaskByName(model.Name, model.ProjectId, model.RequirementId, id);
                     if (exists != null)
                         return BadRequest(new BadRequestError("Task name already exists, try with another."));
 
@@ -1949,7 +1949,7 @@ namespace Vsky.Api.Controllers
                                 }
                             }
 
-                            var exists = await _taskService.GetProjectTaskByName(name, projectId, projectModuleId);
+                            var exists = await _taskService.GetProjectTaskByName(name, projectId, projectModuleId, item.RequirementId);
                             if (exists != null && isNotConverted)
                                 continue;
 
@@ -1964,7 +1964,7 @@ namespace Vsky.Api.Controllers
                                 do
                                 {
                                     newName = $"{baseName}_{counter}";
-                                    var checkName = await _taskService.GetProjectTaskByName(newName, projectId, projectModuleId);
+                                    var checkName = await _taskService.GetProjectTaskByName(newName, projectId, projectModuleId, item.RequirementId);
                                     if (checkName == null)
                                         break;
 
@@ -2152,7 +2152,7 @@ namespace Vsky.Api.Controllers
                     var SiteData = await _siteService.GetById(SiteId);
                     var GetDateTime = _siteService.GetDateTime(SiteData.TimeZone);
 
-                    var exists = _taskService.GetProjectTaskByName(model.Name, model.ProjectId, id);
+                    var exists = _taskService.GetProjectTaskByName(model.Name, model.ProjectId, model.RequirementId, id);
                     if (exists != null)
                         return BadRequest(new BadRequestError("Task name already exists, try with another."));
 
@@ -2885,7 +2885,8 @@ namespace Vsky.Api.Controllers
                 var existingTask = await _taskService.GetProjectTaskByName(
                     sourceTask.Name,
                     destinationProjectId,
-                    destinationModule.Id);
+                    destinationModule.Id,
+                    null);
 
                 if (existingTask != null)
                 {
@@ -3279,7 +3280,8 @@ namespace Vsky.Api.Controllers
                 var existsTask = await _taskService.GetProjectTaskByName(
                     originalTask.Name,
                     originalTask.ProjectId,
-                    targetModuleId
+                    targetModuleId,
+                    null
                 );
 
                 if (existsTask != null)
@@ -3585,6 +3587,173 @@ namespace Vsky.Api.Controllers
                 return BadRequest(SafeErrorMessage(ex));
             }
         }
+        #endregion
+
+        #region CopyTaskToRequirement
+        [HttpPost("copyTaskToRequirement")]
+        public async Task<IActionResult> CopyTaskToRequirement(ProjectTaskModel model)
+        {
+            try
+            {
+                if (!ModelState.IsValid)
+                    return ModelStateError(ModelState);
+
+                if (string.IsNullOrWhiteSpace(model.TaskId))
+                    return BadRequest(new BadRequestError("Task id is required."));
+
+                if (string.IsNullOrWhiteSpace(model.RequirementId))
+                    return BadRequest(new BadRequestError("Please select a requirement."));
+
+                var loggedUserId = User.GetLoggedInUserId<string>();
+                var siteId = _globalVariable.SiteId;
+
+                var siteData = await _siteService.GetById(siteId);
+
+                if (siteData == null)
+                    return BadRequest(new BadRequestError("Site not found."));
+
+                var currentDate = _siteService.GetDateTime(siteData.TimeZone);
+
+                // GET SOURCE TASK
+                var originalTask = await _taskService.GetById(model.TaskId);
+
+                if (originalTask == null)
+                    return BadRequest(new BadRequestError("Task not found."));
+
+                // GET TARGET REQUIREMENT
+                var targetRequirement = await _requirementService
+                    .GetRequirementById(model.RequirementId);
+
+                if (targetRequirement == null)
+                    return BadRequest(new BadRequestError("Target requirement not found."));
+
+                // VALIDATE PROJECT AND MODULE
+                if (targetRequirement.ProjectId != originalTask.ProjectId ||
+                    targetRequirement.ProjectModuleId != originalTask.ProjectModuleId)
+                {
+                    return BadRequest(new BadRequestError(
+                        "Selected requirement must belong to the same project and module."));
+                }
+
+                // CHECK DUPLICATE TASK
+                var existsTask = await _taskService.GetProjectTaskByName(
+                    originalTask.Name,
+                    originalTask.ProjectId,
+                    originalTask.ProjectModuleId,
+                    targetRequirement.Id
+                );
+
+                if (existsTask != null)
+                {
+                    return BadRequest(new BadRequestError(
+                        "Task already exists in the selected requirement."));
+                }
+
+                // CREATE COPIED TASK
+                var currentSortOrder =
+                    await _taskService.GetLastSortOrderOfProjectTasks(
+                        originalTask.ProjectModuleId);
+
+                var nextSortOrder = Math.Round(currentSortOrder + 0.1m, 1);
+
+                var nextTaskNumber =
+                    await _taskService.GetLastProjectTaskNumber() + 1;
+
+                var copiedTask = new ProjectTask
+                {
+                    SortOrder = nextSortOrder,
+
+                    SiteId = siteId,
+                    ProjectId = originalTask.ProjectId,
+                    ProjectModuleId = originalTask.ProjectModuleId,
+                    RequirementId = targetRequirement.Id,
+
+                    StatusId = originalTask.StatusId,
+                    PriorityId = originalTask.PriorityId,
+
+                    ProjectTaskNumber = nextTaskNumber,
+
+                    Name = originalTask.Name,
+                    Description = originalTask.Description,
+
+                    StartDate = originalTask.StartDate,
+                    EndDate = originalTask.EndDate,
+
+                    CreatedById = loggedUserId,
+                    UpdatedById = loggedUserId,
+                    CreatedOnUtc = currentDate,
+                    UpdatedOnUtc = currentDate
+                };
+
+                _taskService.InsertProjectTask(copiedTask);
+
+                // COPY ACTIVITIES IF SELECTED
+                if (model.IncludeActivities)
+                {
+                    var sourceActivities = await _activityService
+                        .GetProjectActivitiesByTaskId(originalTask.Id);
+
+                    if (sourceActivities != null)
+                    {
+                        foreach (var sourceActivity in sourceActivities)
+                        {
+                            var activityId = Guid.NewGuid().ToString();
+
+                            var activityEntity = new ProjectActivity
+                            {
+                                Id = activityId,
+
+                                SiteId = siteId,
+                                ProjectId = originalTask.ProjectId,
+                                ProjectModuleId = originalTask.ProjectModuleId,
+                                TaskId = copiedTask.Id,
+
+                                Name = sourceActivity.Name,
+                                AssignedToId = sourceActivity.AssignedToId,
+                                ActivityStatusId = sourceActivity.ActivityStatusId,
+
+                                StartDate = sourceActivity.StartDate,
+                                EndDate = sourceActivity.EndDate,
+                                EstimateHours = sourceActivity.EstimateHours,
+
+                                CreatedById = loggedUserId,
+                                UpdatedById = loggedUserId,
+                                CreatedOnUtc = currentDate,
+                                UpdatedOnUtc = currentDate
+                            };
+
+                            // PROCESS ACTIVITY DESCRIPTION AND IMAGES
+                            if (!string.IsNullOrEmpty(sourceActivity.Description))
+                            {
+                                activityEntity.Description =
+                                    await _azureBlobImageServices.ProcessHtmlAndManageImagesAsync(
+                                        sourceActivity.Description,
+                                        siteData.Name,
+                                        "project-tasks-activities",
+                                        activityId
+                                    );
+                            }
+
+                            _activityService.InsertProjectActivity(activityEntity);
+                        }
+                    }
+                }
+
+                return Ok(new
+                {
+                    success = true,
+                    alreadyExists = false,
+                    message = model.IncludeActivities
+                        ? "Project task and activities copied successfully."
+                        : "Project task copied successfully."
+                });
+            }
+            catch (Exception ex)
+            {
+                return BadRequest(SafeErrorMessage(ex));
+            }
+        }
+
         #endregion
 
         #region Update Project Workboard ListTasks

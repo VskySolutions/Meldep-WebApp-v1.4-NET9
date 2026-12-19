@@ -46,9 +46,27 @@
         @open-module="onProjectModuleView(model.projectModule?.id)"
       />
 
+      <!-- The linked work at a glance: one card per kind, each opening that kind's own tab. -->
+      <div class="rrec__cards q-mb-md">
+        <app-stat-tile
+          v-for="card in summaryCards"
+          :key="card.tab"
+          :label="card.label"
+          :value="card.value"
+          :caption="card.caption"
+          :icon="card.icon"
+          :color="card.color"
+          :active="tab === card.tab"
+          :loading="!counts"
+          :hint="`Open the ${card.label} tab`"
+          dense
+          clickable
+          @click="goTo(card.tab)"
+        />
+      </div>
+
       <q-card flat bordered class="rrec__body">
-        <!-- One bar: the tabs, and at its end the related-work figures, each a shortcut into the Related tab.
-             Log, notes and documents are counted on their own tabs. -->
+        <!-- Log, notes and documents are counted on their own tabs; so is each kind of linked work. -->
         <div class="rrec__bar">
           <q-tabs
             v-model="tab"
@@ -71,9 +89,8 @@
               <span class="q-tab__label rrec__tab-label">Notes<q-badge v-if="counts?.notes" color="grey-3" text-color="grey-8" class="rrec__tab-count">{{ counts.notes }}</q-badge></span>
               <q-tooltip>Client meeting updates, weekly status, next steps, roadblocks — and the work & progress on its tasks</q-tooltip>
             </q-tab>
-            <q-tab name="related" icon="o_hub">
-              <span class="q-tab__label rrec__tab-label">Related<q-badge v-if="relatedCount" color="grey-3" text-color="grey-8" class="rrec__tab-count">{{ relatedCount }}</q-badge></span>
-              <q-tooltip>Tasks, issues, test cases, Q&amp;A, action items and time: a summary of each, and the working views for any one of them</q-tooltip>
+            <q-tab v-for="card in summaryCards" :key="card.tab" :name="card.tab" :icon="card.icon">
+              <span class="q-tab__label rrec__tab-label">{{ card.label }}<q-badge v-if="card.badge" color="grey-3" text-color="grey-8" class="rrec__tab-count">{{ card.badge }}</q-badge></span>
             </q-tab>
             <q-tab name="mapping" icon="o_account_tree">
               <span class="q-tab__label rrec__tab-label">Data mapping<q-badge v-if="counts?.dataMappings" color="grey-3" text-color="grey-8" class="rrec__tab-count">{{ counts.dataMappings }}</q-badge></span>
@@ -83,15 +100,6 @@
             </q-tab>
             <q-tab name="activity" label="Activity" icon="o_history" />
           </q-tabs>
-
-          <div class="rrec__counts">
-            <button v-for="item in countItems" :key="item.key" type="button" class="rrec__count" :aria-label="item.tip" @click="goTo('related')">
-              <q-icon :name="item.icon" size="16px" />
-              <span class="rrec__count-value">{{ countsLoading ? "…" : item.value }}</span>
-              <span class="rrec__count-label">{{ item.label }}</span>
-              <q-tooltip :delay="400">{{ item.tip }}</q-tooltip>
-            </button>
-          </div>
         </div>
         <q-separator />
 
@@ -108,8 +116,9 @@
             <requirement-notes-tab :id="model.id" :model="model" :can-notes="canNotes" @changed="afterWrite" />
           </q-tab-panel>
 
-          <q-tab-panel name="related" class="q-pa-none">
-            <requirement-related-tab :id="model.id" :model="model" :counts="counts" :editable="editable" :initial-entity="initialEntity" @changed="afterWrite" />
+          <!-- Each kind of linked work on its own tab: the Related tab's working views for that kind alone. -->
+          <q-tab-panel v-for="card in summaryCards" :key="card.tab" :name="card.tab" class="q-pa-none">
+            <requirement-related-tab :id="model.id" :model="model" :counts="counts" :editable="editable" :initial-entity="card.entity" single @changed="afterWrite" />
           </q-tab-panel>
 
           <q-tab-panel name="mapping" class="q-pa-md">
@@ -137,14 +146,15 @@
 
 <script setup>
 // A requirement, whole: its header, its tabs and the writes the reader may make on it. Hosted by the
-// requirement's page (pages/detail.vue). The Related tab is the Requirement Center: the summary of every
-// kind of linked work and the working views for each.
+// requirement's page (pages/detail.vue). Each kind of linked work (Q&A, action items, tasks, timesheet,
+// test cases, issues) has its own tab, with the Requirement Center's working views for it.
 import { ref, computed, watch } from "vue";
 import { useQuasar } from "quasar";
 import { useRouter } from "vue-router";
 import { useAuthStore } from "stores/auth";
 import { useNotify } from "composables/useNotify";
 import AppEmptyState from "components/common/AppEmptyState.vue";
+import AppStatTile from "components/common/AppStatTile.vue";
 import RequirementRecordHeader from "modules/requirement-v2/components/RequirementRecordHeader.vue";
 import RequirementOverviewTab from "modules/requirement-v2/components/RequirementOverviewTab.vue";
 import RequirementLogTab from "modules/requirement-v2/components/RequirementLogTab.vue";
@@ -182,8 +192,6 @@ const props = defineProps({
   // Kept for the page's class hook; the record only ever renders on its own page now.
   mode: { type: String, default: "page" },
   initialTab: { type: String, default: "overview" },
-  // Which kind of linked work the Related tab opens on ("all", "tasks", "issues", …).
-  initialEntity: { type: String, default: "all" },
   // The page hands its crumb trail, Back target and note to the record header (one header, not two).
   crumbs: { type: Array, default: () => [] },
   backTo: { type: [String, Object], default: null },
@@ -211,7 +219,6 @@ initSiteDialogs(activeRowId);
 const model = ref(null);
 const counts = ref(null);
 const loading = ref(false);
-const countsLoading = ref(false);
 const tab = ref(props.initialTab || "overview");
 const busy = ref("");
 const activityRef = ref(null);
@@ -237,30 +244,19 @@ const logCount = computed(() => {
   if (!m) return 0;
   return (m.requirementChangeLog || []).filter((l) => hasRichTextContent(l.description)).length + (hasRichTextContent(m.description) ? 1 : 0);
 });
-const relatedCount = computed(() => {
-  const c = counts.value;
-  if (!c) return 0;
-  return (c.tasks || 0) + (c.issues || 0) + (c.testCases || 0) + (c.questionsAnswers || 0) + (c.actionItems || 0);
-});
-
-// The related-work figures at the end of the tab bar. The name of each is hidden where the bar is too
-// narrow for it, so the tooltip (and the accessible name) says the whole thing.
+// The six kinds of linked work, in tab order: the summary card and the tab of each. `entity` is the
+// kind's key in the Related tab component.
 const named = (n, one, many) => (Number(n) === 1 ? one : many);
-const countItems = computed(() => {
+const summaryCards = computed(() => {
   const c = counts.value || {};
-  const tasks = c.tasks ?? 0;
-  const issues = c.issues ?? 0;
-  const tests = c.testCases ?? 0;
-  const questions = c.questionsAnswers ?? 0;
-  const actions = c.actionItems ?? 0;
   const hours = Number(Number(c.timesheetHours || 0).toFixed(2));
   return [
-    { key: "tasks", icon: "o_task_alt", value: tasks, label: named(tasks, "task", "tasks"), tip: `${tasks} ${named(tasks, "task", "tasks")}, ${c.openTasks ?? 0} open` },
-    { key: "issues", icon: "o_bug_report", value: issues, label: named(issues, "issue", "issues"), tip: `${issues} ${named(issues, "issue", "issues")}, ${c.openIssues ?? 0} open` },
-    { key: "tests", icon: "o_fact_check", value: tests, label: named(tests, "test case", "test cases"), tip: `${tests} ${named(tests, "test case", "test cases")}, ${c.passedTestCases ?? 0} passed` },
-    { key: "qa", icon: "o_forum", value: questions, label: "Q&A", tip: `${questions} ${named(questions, "question", "questions")} raised on this requirement` },
-    { key: "actions", icon: "o_checklist", value: actions, label: named(actions, "action item", "action items"), tip: `${actions} ${named(actions, "action item", "action items")} linked to this requirement` },
-    { key: "hours", icon: "o_schedule", value: `${hours} h`, label: "logged", tip: `${hours} timesheet ${named(hours, "hour", "hours")} on its tasks` }
+    { tab: "qa", entity: "questions", label: "Q&A", icon: "o_forum", color: "#7e57c2", value: c.questionsAnswers ?? 0, badge: c.questionsAnswers, caption: "" },
+    { tab: "action-items", entity: "actionItems", label: "Action Items", icon: "o_checklist", color: "#ef6c00", value: c.actionItems ?? 0, badge: c.actionItems, caption: "" },
+    { tab: "tasks", entity: "tasks", label: "Tasks", icon: "o_task_alt", color: "#1b75ab", value: c.tasks ?? 0, badge: c.tasks, caption: `${c.openTasks ?? 0} open` },
+    { tab: "timesheet", entity: "time", label: "Timesheet", icon: "o_schedule", color: "#546e7a", value: `${hours} h`, badge: hours ? `${hours} h` : "", caption: `${named(hours, "hour", "hours")} logged` },
+    { tab: "test-cases", entity: "testCases", label: "Test Cases", icon: "o_fact_check", color: "#00897b", value: c.testCases ?? 0, badge: c.testCases, caption: `${c.passedTestCases ?? 0} passed` },
+    { tab: "issues", entity: "issues", label: "Issues", icon: "o_bug_report", color: "#c2185b", value: c.issues ?? 0, badge: c.issues, caption: `${c.openIssues ?? 0} open` }
   ];
 });
 
@@ -288,13 +284,10 @@ const tags = computed(() => (model.value?.requirementTags || []).map((tag) => ({
 
 // ---- Load ----
 const loadCounts = async () => {
-  countsLoading.value = true;
   try {
     counts.value = await requirementService.getRequirementRelatedCounts(props.id);
   } catch (error) {
     console.error("Error loading related counts", error);
-  } finally {
-    countsLoading.value = false;
   }
 };
 
@@ -434,8 +427,7 @@ defineExpose({ reload: load, goTo, model, counts });
 .rrec__panels {
   background: transparent;
 }
-/* The tab bar: the tabs keep their own width and the related-work figures take what is left of the
-   line. Where the two do not fit side by side the figures drop to a line of their own under the tabs. */
+/* The tab bar: one line of tabs, scrolling with arrows where it does not fit. */
 .rrec__bar {
   display: flex;
   flex-wrap: wrap;
@@ -446,7 +438,7 @@ defineExpose({ reload: load, goTo, model, counts });
   container-type: inline-size;
 }
 .rrec__tabs {
-  flex: 0 1 auto;
+  flex: 1 1 auto;
   min-width: 0;
   padding: 0 8px;
 }
@@ -472,62 +464,6 @@ defineExpose({ reload: load, goTo, model, counts });
   font-weight: 600;
   padding: 1px 6px;
 }
-.rrec__counts {
-  flex: 1 1 auto;
-  min-width: 0;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  padding: 0 8px;
-  /* A rule over the figures that shows only when they sit under the tabs: on the tabs' own line it
-     falls above the bar's top edge and is clipped. */
-  margin-top: -1px;
-  border-top: 1px solid var(--line, #dde6e8);
-}
-.rrec__count {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 30px;
-  padding: 0 8px;
-  border: none;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--ink-700, #3a4d54);
-  font: inherit;
-  font-size: 12px;
-  white-space: nowrap;
-  cursor: pointer;
-}
-.rrec__count:hover {
-  background: var(--brand-050, #f3f8fb);
-  color: var(--q-primary);
-}
-.rrec__count:focus-visible {
-  outline: 2px solid var(--q-primary);
-  outline-offset: -2px;
-}
-.rrec__count-value {
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-/* Each figure is named only where the bar is wide enough for the names; its tooltip always says it.
-   The widths below are the bar's own (measured with three-digit counts on every tab that has one): tabs
-   and named figures need about 1770px side by side, tabs and bare figures about 1435px, and the
-   tightened ones about 1295px. */
-.rrec__count-label {
-  display: none;
-}
-@container (min-width: 1780px) {
-  .rrec__count {
-    gap: 5px;
-    padding: 0 10px;
-  }
-  .rrec__count-label {
-    display: inline;
-  }
-}
 @container (max-width: 1439px) {
   .rrec__tabs :deep(.q-tab) {
     padding: 0 8px;
@@ -543,9 +479,12 @@ defineExpose({ reload: load, goTo, model, counts });
   .rrec__tab-label {
     gap: 4px;
   }
-  .rrec__count {
-    padding: 0 5px;
-  }
+}
+/* The six summary cards: one line where there is room, wrapping on narrower screens. */
+.rrec__cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
 }
 .rrec__banner {
   border-radius: 10px;

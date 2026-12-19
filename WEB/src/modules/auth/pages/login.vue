@@ -86,16 +86,26 @@ import moduleService from "modules/module/module.service";
 // import authService from "modules/auth/auth.service";
 const route = useRoute();
 const router = useRouter();
+if (
+  route.path === "/auth/login" &&
+  route.query.redirect === "/"
+) {
+  router.replace("/auth/login");
+}
+
 const authStore = useAuthStore();
 
 // Only paths inside this app: "//host" and "/\host" would send the user to another site.
 function getSafeRedirect () {
   const redirect = route.query.redirect;
+
   const isInternalPath = typeof redirect === "string"
     && redirect.startsWith("/")
     && !redirect.startsWith("//")
     && !redirect.includes("\\")
+    && redirect !== "/"
     && !redirect.startsWith("/auth");
+
   return isInternalPath ? redirect : null;
 }
 

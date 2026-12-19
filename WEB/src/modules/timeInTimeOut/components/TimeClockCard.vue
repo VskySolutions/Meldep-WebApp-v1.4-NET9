@@ -1,281 +1,18 @@
 <template>
-  <q-card flat bordered class="time-clock">
-    <q-card-section class="row items-center q-py-sm time-clock__head">
-      <q-icon name="o_schedule" color="primary" size="20px" class="q-mr-xs" />
-      <div class="text-subtitle1 text-weight-medium text-primary ellipsis">Time In - Out</div>
-      <q-badge
-        v-if="!loading"
-        :color="stateBadge.color"
-        :text-color="stateBadge.textColor"
-        class="time-clock__state q-ml-sm"
-      >
-        <q-icon :name="stateBadge.icon" size="13px" class="q-mr-xs" />
-        {{ stateBadge.label }}
-        <q-tooltip anchor="top middle" self="bottom middle" :delay="300" max-width="280px">{{ stateBadge.tip }}</q-tooltip>
-      </q-badge>
-      <q-space />
-      <q-btn
-        v-if="!loading && pendingTimesheets.length"
-        flat
-        dense
-        no-caps
-        size="sm"
-        icon="o_event_note"
-        class="time-clock__reminder q-mr-sm"
-        :label="timesheetReminderLabel"
-      >
-        <q-tooltip anchor="top middle" self="bottom middle" :delay="300" max-width="280px">
-          Reminder: {{ timesheetReminderText }} Click to see the days. This is only a reminder; you can carry on
-          working.
-        </q-tooltip>
-        <q-menu anchor="bottom right" self="top right">
-          <q-list dense style="min-width: 280px; max-width: 340px">
-            <q-item-label header class="q-py-sm">Timesheets not filled</q-item-label>
-              <q-item v-for="day in pendingTimesheets" :key="day.dateText">
-                <q-item-section avatar style="min-width: 44px" class="text-weight-medium">{{ day.dayText }}</q-item-section>
-                <q-item-section>{{ day.dateText }}</q-item-section>
-              </q-item>
-            <q-item>
-              <q-item-section class="time-clock__hint">
-                A timesheet can be filled for this week and last week.
-              </q-item-section>
-            </q-item>
-            <q-separator />
-            <q-item v-close-popup clickable @click="openTimesheet">
-              <q-item-section avatar style="min-width: 44px"><q-icon name="o_open_in_new" color="primary" size="20px" /></q-item-section>
-              <q-item-section class="text-primary text-weight-medium">Open Timesheet</q-item-section>
-            </q-item>
-          </q-list>
-        </q-menu>
-      </q-btn>
-      <q-btn
-        flat
-        dense
-        no-caps
-        size="sm"
-        color="primary"
-        icon="o_open_in_new"
-        label="View All"
-        @click="$router.push('/time-in-time-out/list')"
-      >
-        <q-tooltip anchor="top middle" self="bottom middle" :delay="300" max-width="280px">See all your Time In - Out entries, day by day.</q-tooltip>
-      </q-btn>
-    </q-card-section>
-    <q-separator />
-
-    <q-card-section v-if="loading">
-      <q-skeleton type="text" width="40%" />
-      <q-skeleton type="rect" height="48px" class="q-mt-sm" />
-    </q-card-section>
-
-    <q-card-section v-else class="q-pt-md">
-      <q-banner v-if="!status.hasEmployee" dense rounded class="bg-blue-1 text-primary q-mb-md">
-        <template #avatar><q-icon name="o_info" color="primary" /></template>
-        Your login is not linked to an employee record, so time cannot be recorded. Ask HR to set up your employee.
-      </q-banner>
-
-      <q-banner v-if="status.isOverdue" dense rounded class="time-clock__warn q-mb-md">
-        <template #avatar><q-icon name="o_warning" /></template>
-        You have been timed in since {{ status.timeInDateText }} {{ status.timeInText }}, so the time-out looks
-        missed. Time out to close this session, then time in again. A session counts at most 24 hours.
-      </q-banner>
-
-      <div class="time-clock__body">
-        <!-- The answer the card exists for: time worked, breaks already taken out. -->
-        <div class="time-clock__hero">
-          <div class="record-label">Working hours</div>
-          <div class="time-clock__timer" role="timer" :aria-label="`Working hours ${clock(live.worked)}`">
-            {{ clock(live.worked) }}
-          </div>
-          <div class="time-clock__hint">{{ heroHint }}</div>
-          <q-tooltip anchor="top middle" self="bottom middle" :delay="300" max-width="280px">
-            The time you have actually worked: Total minus breaks and gate pass. This is what is saved as your working hours
-            when you time out.
-          </q-tooltip>
-        </div>
-
-        <div class="time-clock__stats">
-          <div class="time-clock__stat">
-            <div class="record-label">Time in</div>
-            <div class="time-clock__value">{{ status.timeInText || "—" }}</div>
-            <div v-if="showTimeInDate" class="time-clock__hint">{{ status.timeInDateText }}</div>
-            <q-tooltip anchor="top middle" self="bottom middle" :delay="300" max-width="280px">When you started today. It is set when you click Time In.</q-tooltip>
-          </div>
-          <div class="time-clock__stat">
-            <div class="record-label">Time out</div>
-            <div class="time-clock__value">{{ status.timeOutText || "—" }}</div>
-            <div v-if="showTimeOutDate" class="time-clock__hint">{{ status.timeOutDateText }}</div>
-            <q-tooltip anchor="top middle" self="bottom middle" :delay="300" max-width="280px">When you finished. It is set when you click Time Out.</q-tooltip>
-          </div>
-          <div v-if="!breaksOff" class="time-clock__stat">
-            <div class="record-label">Break</div>
-            <div :class="['time-clock__value', { 'time-clock__value--break': breakOver > 0 }]">{{ clock(liveBreakUsed) }}</div>
-            <div class="time-clock__hint">{{ breakHint }}</div>
-            <q-tooltip anchor="top middle" self="bottom middle" :delay="300" max-width="280px">
-              All your breaks today in one figure, lunch or dinner included ({{ breakCountText.toLowerCase() }}).
-              The standard is {{ minutes(breakStandard) }} mins a day, of which lunch or dinner is
-              {{ minutes(lunchAllowance) }} mins. You may take more when you need to; the extra is shown here and
-              comes off your working hours like any break. Gate pass is counted separately.
-            </q-tooltip>
-          </div>
-          <div v-if="showGatePass && !breaksOff" class="time-clock__stat">
-            <div class="record-label">
-              Gate pass
-              <q-icon name="o_info" size="13px" class="q-ml-xs time-clock__help" />
-            </div>
-            <div :class="['time-clock__value', { 'time-clock__value--break': gatePassLeft <= 0 }]">{{ clock(liveGatePass) }}</div>
-            <div class="time-clock__hint">{{ gatePassHint }}</div>
-            <q-tooltip anchor="top middle" self="bottom middle" :delay="300" max-width="280px">
-              Time out of the office on a gate pass today. You may take up to {{ duration(gatePassMax) }} a day, in
-              one go or several. It comes off your working hours and is counted apart from your breaks.
-            </q-tooltip>
-          </div>
-          <div class="time-clock__stat">
-            <div class="record-label">
-              Total
-              <q-icon name="o_info" size="13px" class="q-ml-xs time-clock__help" />
-            </div>
-            <div class="time-clock__value">{{ clock(live.gross) }}</div>
-            <q-tooltip anchor="top middle" self="bottom middle" :delay="300" max-width="280px">
-              From your time in to {{ isCompleted ? "your time out" : "now" }}, breaks included.
-              Working hours = Total − Break − Gate pass.
-            </q-tooltip>
-          </div>
-        </div>
-
-        <div class="time-clock__actions">
-          <template v-if="isNotStarted || isCompleted">
-            <q-btn
-              :unelevated="isNotStarted"
-              :outline="isCompleted"
-              no-caps
-              color="primary"
-              icon="o_login"
-              :label="isCompleted ? 'Time In Again' : 'Time In'"
-              :loading="busy === 'in'"
-              :disable="!!busy || !status.hasEmployee"
-              @click="onTimeIn"
-            >
-              <q-tooltip anchor="top middle" self="bottom middle" :delay="300" max-width="280px">
-                {{ isCompleted ? "Back at work today? This starts another session from now." : "Start your day. Your working hours count from now." }}
-              </q-tooltip>
-            </q-btn>
-          </template>
-
-          <template v-else>
-            <q-btn
-              v-if="isOnBreak && !breaksOff"
-              unelevated
-              no-caps
-              color="primary"
-              icon="o_play_arrow"
-              :label="`End ${awayName}`"
-              :loading="busy === 'breakEnd'"
-              :disable="!!busy"
-              @click="onEndBreak"
-            >
-              <q-tooltip anchor="top middle" self="bottom middle" :delay="300" max-width="280px">Back at work? This ends the break and your working hours count again.</q-tooltip>
-            </q-btn>
-            <!-- Wrapped so the tooltip still shows while the button is disabled, to say why. -->
-            <div v-else-if="!breaksOff">
-              <q-tooltip anchor="top middle" self="bottom middle" :delay="300" max-width="280px">
-                {{ status.isOverdue
-                  ? "This session was left open too long. Time out first, then time in again."
-                  : "Stepping away? Pick a reason and your working hours pause until you click End Break." }}
-              </q-tooltip>
-              <q-btn-dropdown
-              ref="breakMenu"
-              outline
-              no-caps
-              color="primary"
-              icon="o_free_breakfast"
-              label="Start Break"
-              :loading="busy === 'breakStart'"
-              :disable="!!busy || status.isOverdue"
-              @show="otherReason = ''"
-            >
-              <q-list dense style="min-width: 240px">
-                <q-item-label header class="q-py-sm">Reason for the break</q-item-label>
-                <q-item
-                  v-for="reason in reasonOptions"
-                  :key="reason"
-                  v-close-popup="!isReasonBlocked(reason)"
-                  clickable
-                  :disable="isReasonBlocked(reason)"
-                  @click="onStartBreak(reason)"
-                >
-                  <q-item-section>{{ reason }}</q-item-section>
-                  <q-item-section v-if="reasonCaption(reason)" side class="time-clock__hint">
-                    {{ reasonCaption(reason) }}
-                  </q-item-section>
-                </q-item>
-                <q-separator />
-                <q-item>
-                  <q-item-section>
-                    <q-input
-                      v-model="otherReason"
-                      outlined
-                      dense
-                      maxlength="100"
-                      placeholder="Other reason"
-                      aria-label="Other reason for the break"
-                      @keyup.enter="onStartOtherBreak"
-                    >
-                      <template #append>
-                        <q-btn flat round dense color="primary" icon="o_send" :disable="!otherReason.trim()" @click="onStartOtherBreak">
-                          <q-tooltip>Start break</q-tooltip>
-                        </q-btn>
-                      </template>
-                    </q-input>
-                  </q-item-section>
-                </q-item>
-              </q-list>
-              </q-btn-dropdown>
-            </div>
-            <q-btn
-              v-if="isOnBreak && !breaksOff"
-              outline
-              no-caps
-              color="grey-8"
-              icon="o_cancel"
-              :label="`Cancel ${awayName}`"
-              :loading="busy === 'breakCancel'"
-              :disable="!!busy"
-              @click="onCancelBreak"
-            >
-              <q-tooltip anchor="top middle" self="bottom middle" :delay="300" max-width="280px">
-                Started this break by mistake? Cancel it with a reason. It stays in the list as cancelled, counts
-                0 mins, and the time since it started counts as working hours.
-              </q-tooltip>
-            </q-btn>
-            <q-btn
-              :unelevated="!isOnBreak"
-              :outline="isOnBreak"
-              no-caps
-              color="primary"
-              icon="o_logout"
-              label="Time Out"
-              :loading="busy === 'out'"
-              :disable="!!busy"
-              @click="onTimeOut"
-            >
-              <q-tooltip anchor="top middle" self="bottom middle" :delay="300" max-width="280px">
-                Finish for the day. Your total, break and working hours are saved{{ isOnBreak ? ", and the running break ends now" : "" }}.
-                {{ mealsNotLogged.length ? `You will be asked whether you took ${mealsNotLogged.join(" or ").toLowerCase()}.` : "" }}
-              </q-tooltip>
-            </q-btn>
-          </template>
-        </div>
-      </div>
-
-      <div v-if="status.timeOutNote" class="time-clock__note q-mt-md">
-        <q-icon name="o_sticky_note_2" size="16px" color="primary" />
-        <span>{{ status.timeOutNote }}</span>
-        <q-tooltip anchor="top middle" self="bottom middle" :delay="300" max-width="280px">The note you added when you timed out.</q-tooltip>
-      </div>
-
-      <div v-if="status.sessionId && !breaksOff" class="row items-center q-mt-md">
-        <div class="record-label q-mb-none">Breaks</div>
+  <div class="time-clock-wrap">
+    <q-card flat bordered class="time-clock">
+      <q-card-section class="row items-center q-py-sm time-clock__head">
+        <q-icon name="o_schedule" color="primary" size="20px" class="q-mr-xs" />
+        <div class="text-subtitle1 text-weight-medium text-primary ellipsis">Time In - Out</div>
+        <q-badge
+          v-if="!loading"
+          :color="stateBadge.color"
+          :text-color="stateBadge.textColor"
+          class="time-clock__state q-ml-sm"
+        >
+          {{ stateBadge.label }}
+          <q-tooltip anchor="top middle" self="bottom middle" :delay="300" max-width="280px">{{ stateBadge.tip }}</q-tooltip>
+        </q-badge>
         <q-space />
         <q-btn
           flat
@@ -283,382 +20,413 @@
           no-caps
           size="sm"
           color="primary"
-          v-if="canLogAmounts && !mealLogged"
-          icon="o_restaurant"
-          label="Add Lunch / Dinner Break"
-          :disable="!!busy"
+          icon="o_open_in_new"
+          label="View All"
+          @click="$router.push('/time-in-time-out/list')"
         >
-          <q-tooltip anchor="top middle" self="bottom middle" :delay="300" max-width="280px">
-            Adds your lunch or dinner break as {{ minutes(lunchAllowance) }} mins straight away. There is no timer
-            to start or end. One lunch or dinner break a day; you can cancel it from the list below.
-          </q-tooltip>
-          <q-menu anchor="bottom right" self="top right">
-            <q-list dense style="min-width: 200px">
-              <q-item-label header class="q-py-sm">Add {{ minutes(lunchAllowance) }} mins for</q-item-label>
-              <q-item v-close-popup clickable @click="onStartBreak('Lunch')">
-                <q-item-section avatar style="min-width: 36px"><q-icon name="o_restaurant" size="20px" /></q-item-section>
-                <q-item-section>Lunch</q-item-section>
-              </q-item>
-              <q-item v-close-popup clickable @click="onStartBreak('Dinner')">
-                <q-item-section avatar style="min-width: 36px"><q-icon name="o_dinner_dining" size="20px" /></q-item-section>
-                <q-item-section>Dinner</q-item-section>
-              </q-item>
-            </q-list>
-          </q-menu>
+          <q-tooltip anchor="top middle" self="bottom middle" :delay="300" max-width="280px">See all your Time In - Out entries, day by day.</q-tooltip>
         </q-btn>
-        <q-btn
-          v-if="canLogAmounts && gatePassMinutesLeft > 0"
-          flat
-          dense
-          no-caps
-          size="sm"
-          color="primary"
-          icon="o_directions_walk"
-          label="Add Gate Pass"
-          :disable="!!busy"
-          @click="openGatePass()"
-        >
-          <q-tooltip anchor="top middle" self="bottom middle" :delay="300" max-width="280px">
-            Going out on a gate pass? Choose how many minutes on the slider and it is logged straight away. You
-            have {{ duration(gatePassLeft) }} of {{ duration(gatePassMax) }} left today, and you can change or
-            cancel it afterwards.
-          </q-tooltip>
-        </q-btn>
-        <q-btn
-          flat
-          dense
-          no-caps
-          size="sm"
-          color="primary"
-          icon="o_more_time"
-          v-if="!status.isOverdue && !breaksOff"
-          label="Add Missed Break"
-          :disable="!!busy"
-          @click="openPastBreak(false)"
-        >
-          <q-tooltip anchor="top middle" self="bottom middle" :delay="300" max-width="280px">
-            Took a break (tea, personal) and forgot to start it here? Add it with its Break Out and Break In
-            times. Lunch, dinner and gate pass have their own buttons.
-          </q-tooltip>
-        </q-btn>
-      </div>
-      <div v-if="status.sessionId && !status.breaks.length && !breaksOff" class="time-clock__hint">
-        No breaks yet. Use Start Break when you step away, or add one you already took.
-      </div>
+      </q-card-section>
+      <q-separator />
 
-      <div v-if="status.breaks.length && !breaksOff" class="time-clock__breaks q-mt-xs">
-        <div
-          v-for="(item, index) in breaksLatestFirst"
-          :key="item.id || index"
-          :class="['time-clock__break', { 'time-clock__break--open': item.isOpen, 'time-clock__break--cancelled': item.isCancelled }]"
-        >
-          <template v-if="item.isCancelled">
-            <q-icon name="o_cancel" size="16px" />
-            <span class="time-clock__struck ellipsis">{{ item.reason }}</span>
-            <span class="time-clock__hint">{{ item.startText }}</span>
-            <q-badge color="grey-4" text-color="grey-9">Cancelled</q-badge>
-            <q-tooltip anchor="top middle" self="bottom middle" :delay="300" max-width="280px">
-              Started at {{ item.startText }} and then cancelled{{ item.cancelReason ? `: ${item.cancelReason}` : "" }}.
-              It counts 0 mins.
-            </q-tooltip>
-            <span class="text-weight-medium">0 mins</span>
-            <span v-if="item.cancelReason" class="time-clock__hint time-clock__cancel-reason">{{ item.cancelReason }}</span>
-          </template>
-          <!-- Lunch, dinner and gate pass: an amount logged at once, with no timer; changed or cancelled here. -->
-          <template v-else-if="isLoggedAmount(item)">
-            <q-icon :name="item.isGatePass ? 'o_directions_walk' : item.isDinner ? 'o_dinner_dining' : 'o_restaurant'" size="16px" />
-            <span class="text-weight-medium ellipsis">{{ item.reason }}</span>
-            <span class="time-clock__hint">added {{ item.startText }}</span>
-            <span class="text-weight-medium">{{ duration(item.seconds) }}</span>
-            <q-badge v-if="item.isAddedLater" color="blue-1" text-color="primary">
-              <q-icon name="o_edit_note" size="13px" class="q-mr-xs" />
-              Manual
-            </q-badge>
-            <q-tooltip anchor="top middle" self="bottom middle" :delay="300" max-width="280px">{{ breakTip(item) }}</q-tooltip>
-            <template v-if="canLogAmounts">
-              <q-btn v-if="item.isGatePass" flat round dense size="sm" color="primary" icon="o_edit" :disable="!!busy" @click="openGatePass(item)">
-                <q-tooltip>Change the minutes or the purpose</q-tooltip>
-              </q-btn>
-              <q-btn flat round dense size="sm" color="grey-8" icon="o_cancel" :disable="!!busy" @click="onCancelLogged(item)">
-                <q-tooltip>Cancel this {{ item.isGatePass ? "gate pass" : "break" }} (it will count 0 mins)</q-tooltip>
-              </q-btn>
-            </template>
-          </template>
-          <template v-else>
-            <q-icon :name="item.isOpen ? 'o_pause_circle' : item.isGatePass ? 'o_directions_walk' : 'o_free_breakfast'" size="16px" />
-            <span class="text-weight-medium ellipsis">{{ item.reason }}</span>
-            <span class="time-clock__hint">{{ item.startText }} – {{ item.isOpen ? "now" : item.endText }}</span>
-            <span class="text-weight-medium">{{ duration(item.isOpen ? item.seconds + elapsed : item.seconds) }}</span>
-            <q-badge v-if="item.isAddedLater" color="blue-1" text-color="primary">
-              <q-icon name="o_edit_note" size="13px" class="q-mr-xs" />
-              Manual
-            </q-badge>
-            <q-tooltip anchor="top middle" self="bottom middle" :delay="300" max-width="280px">{{ breakTip(item) }}</q-tooltip>
-          </template>
-        </div>
-      </div>
-    </q-card-section>
+      <q-card-section v-if="loading">
+        <q-skeleton type="text" width="40%" />
+        <q-skeleton type="rect" height="48px" class="q-mt-sm" />
+      </q-card-section>
 
-    <!-- Gate pass: a purpose and a slider of minutes, up to what is left of the day's two hours. -->
-    <q-dialog v-model="gpOpen" persistent>
-      <q-card style="width: 460px; max-width: 92vw">
-        <q-card-section class="row items-center no-wrap q-py-sm">
-          <q-icon name="o_directions_walk" color="primary" size="20px" class="q-mr-xs" />
-          <div class="text-subtitle1 text-weight-medium text-primary">{{ gp.id ? "Change Gate Pass" : "Add Gate Pass" }}</div>
-          <q-space />
-          <q-btn v-close-popup flat round dense icon="o_close" :disable="busy === 'gatePass'">
-            <q-tooltip>Close</q-tooltip>
-          </q-btn>
-        </q-card-section>
-        <q-separator />
-        <q-form greedy @submit.prevent.stop="onSaveGatePass">
-          <q-card-section>
-            <div class="time-clock__hint q-mb-md">
-              Choose how long you need. The minutes are logged straight away and come off your working hours; there
-              is no timer. You can change or cancel it later, up to {{ duration(gatePassMax) }} of gate pass a day.
-            </div>
-
-            <div class="time-clock__label">Purpose <span class="text-negative">*</span></div>
-            <q-input
-              v-model="gp.purpose"
-              outlined
-              dense
-              hide-bottom-space
-              maxlength="80"
-              placeholder="e.g. Bank work"
-              aria-label="Purpose of the gate pass"
-              :rules="[(value) => !!(value && value.trim()) || 'Purpose is required']"
-            />
-
-            <div class="row items-center q-mt-md">
-              <div class="time-clock__label q-mb-none">Minutes</div>
-              <q-space />
-              <div class="time-clock__value">{{ duration(gp.minutes * 60) }}</div>
-            </div>
-            <q-slider
-              v-model="gp.minutes"
-              :min="gpStep"
-              :max="gpMaxMinutes"
-              :step="gpStep"
-              color="primary"
-              label
-              :label-value="`${gp.minutes} mins`"
-              markers
-              :marker-labels="gpMarkerLabels"
-              aria-label="Gate pass minutes"
-              class="q-mt-sm q-px-sm"
-            />
-            <div class="time-clock__hint q-mt-lg">
-              {{ duration(Math.max(0, gpMaxMinutes - gp.minutes) * 60) }} of gate pass left today after this.
-            </div>
-          </q-card-section>
-          <q-separator />
-          <q-card-actions align="right">
-            <q-btn v-close-popup flat no-caps color="grey-8" label="Cancel" :disable="busy === 'gatePass'" />
-            <q-btn unelevated no-caps color="primary" type="submit" :label="gp.id ? 'Update Gate Pass' : 'Add Gate Pass'" :loading="busy === 'gatePass'" />
-          </q-card-actions>
-        </q-form>
-      </q-card>
-    </q-dialog>
-
-    <q-dialog v-model="outOpen" persistent>
-      <q-card style="width: 460px; max-width: 92vw">
-        <q-card-section class="row items-center no-wrap q-py-sm">
-          <q-icon name="o_logout" color="primary" size="20px" class="q-mr-xs" />
-          <div class="text-subtitle1 text-weight-medium text-primary">Time Out</div>
-          <q-space />
-          <q-btn v-close-popup flat round dense icon="o_close" :disable="busy === 'out'">
-            <q-tooltip>Close</q-tooltip>
-          </q-btn>
-        </q-card-section>
-        <q-separator />
-        <q-card-section>
-          <q-banner v-if="status.timesheetMissing" dense rounded class="time-clock__warn q-mb-md">
-            <template #avatar><q-icon name="o_event_note" /></template>
-            Reminder: you have not filled your timesheet for today ({{ status.timesheetDateText }}). You can still
-            time out.
-            <template #action>
-              <q-btn flat no-caps color="brown-9" label="Open Timesheet" :disable="busy === 'out'" @click="openTimesheet">
-                <q-tooltip anchor="top middle" self="bottom middle" :delay="300" max-width="280px">Closes this and takes you to Timesheets. You stay timed in.</q-tooltip>
-              </q-btn>
-            </template>
+      <template v-else>
+        <q-card-section class="q-pt-md q-pb-sm">
+          <q-banner v-if="!status.hasEmployee" dense rounded class="bg-blue-1 text-primary q-mb-md">
+            <template #avatar><q-icon name="o_info" color="primary" /></template>
+            Your login is not linked to an employee record, so time cannot be recorded. Ask HR to set up your employee.
           </q-banner>
 
-          <div>{{ outQuestion }}</div>
+          <q-banner v-if="status.isOverdue" dense rounded class="time-clock__msg time-clock__msg--warning q-mb-md">
+            <template #avatar><q-icon name="o_warning" /></template>
+            You have been timed in since {{ status.timeInDateText }} {{ status.timeInText }}, so the time-out looks
+            missed. A session counts at most 24 hours.
+          </q-banner>
 
-          <template v-if="mealsNotLogged.length">
-            <div class="time-clock__label q-mt-md">No lunch or dinner break is logged for today. What did you take?</div>
-            <q-option-group v-model="out.meal" :options="outMealOptions" color="primary" dense />
-            <div class="time-clock__hint q-mt-xs">
-              Choosing lunch or dinner takes {{ minutes(lunchAllowance) }} mins off, so your working hours are exact.
+          <div class="time-clock__body">
+            <div class="time-clock__hero">
+              <div class="record-label">{{ status.sessionCount > 1 ? "Net Working Hours (All Sessions)" : "Working Hours" }}</div>
+              <div class="time-clock__timer" role="timer" :aria-label="`Working hours today ${clock(live.dayWorked)}`">
+                {{ clock(live.dayWorked) }}
+              </div>
+              <div class="time-clock__hint">{{ heroHint }}</div>
+              <q-tooltip anchor="top middle" self="bottom middle" :delay="300" max-width="280px">
+                Today's net working hours, all sessions added up. For each session: Total session − Total break, with
+                breaks measured from when you start them to when you end them.
+              </q-tooltip>
             </div>
-          </template>
 
-          <div class="time-clock__label q-mt-md">Note <span class="time-clock__hint">(optional)</span></div>
+            <div class="time-clock__stats">
+              <div class="time-clock__stat">
+                <div class="record-label">Time In</div>
+                <div class="time-clock__value">{{ status.timeInText || "—" }}</div>
+                <div v-if="showTimeInDate" class="time-clock__hint">{{ status.timeInDateText }}</div>
+                <div v-else-if="status.sessionCount > 1" class="time-clock__hint">Session {{ status.sessionNumber }}</div>
+              </div>
+              <div class="time-clock__stat">
+                <div class="record-label">Time Out</div>
+                <div class="time-clock__value">{{ status.timeOutText || "—" }}</div>
+                <div v-if="showTimeOutDate" class="time-clock__hint">{{ status.timeOutDateText }}</div>
+                <div v-else-if="status.sessionCount > 1" class="time-clock__hint">Session {{ status.sessionNumber }}</div>
+              </div>
+              <div v-if="!breaksOff" class="time-clock__stat">
+                <div class="record-label">Break</div>
+                <div class="time-clock__value">{{ clock(live.dayBreak) }}</div>
+                <div class="time-clock__hint">{{ breakCountText }}</div>
+              </div>
+              <div class="time-clock__stat">
+                <div class="record-label">
+                  Total
+                  <q-icon name="o_info" size="13px" class="q-ml-xs time-clock__help" />
+                </div>
+                <div class="time-clock__value">{{ clock(live.dayGross) }}</div>
+                <q-tooltip anchor="top middle" self="bottom middle" :delay="300" max-width="280px">
+                  Total session time today, including breaks: every session from its Time In to its Time Out (or to now).
+                </q-tooltip>
+              </div>
+            </div>
+
+            <div class="time-clock__actions">
+              <q-btn
+                v-if="isNotStarted || isCompleted"
+                :unelevated="isNotStarted"
+                :outline="isCompleted"
+                no-caps
+                color="primary"
+                icon="o_login"
+                :label="isCompleted ? 'Time In Again' : 'Time In'"
+                :loading="busy === 'in'"
+                :disable="!!busy || !status.hasEmployee"
+                @click="onTimeIn"
+              >
+                <q-tooltip anchor="top middle" self="bottom middle" :delay="300" max-width="280px">
+                  {{ isCompleted ? "Back at work? This starts a new session from now." : "Start your day. Your working hours count from now." }}
+                </q-tooltip>
+              </q-btn>
+
+              <template v-if="isWorking || isOnBreak">
+                <q-btn
+                  v-if="isWorking && !breaksOff"
+                  outline
+                  no-caps
+                  color="warning"
+                  class="time-clock__break-btn"
+                  icon="o_free_breakfast"
+                  label="Start Break"
+                  :loading="busy === 'breakStart'"
+                  :disable="!!busy || status.isOverdue"
+                  @click="openBreakDialog"
+                >
+                  <q-tooltip anchor="top middle" self="bottom middle" :delay="300" max-width="280px">
+                    Stepping away? Choose a reason. Your working hours pause until you click End Break.
+                  </q-tooltip>
+                </q-btn>
+                <q-btn
+                  v-if="isOnBreak"
+                  unelevated
+                  no-caps
+                  color="primary"
+                  icon="o_play_arrow"
+                  label="End Break"
+                  :loading="busy === 'breakEnd'"
+                  :disable="!!busy"
+                  @click="onEndBreak"
+                >
+                  <q-tooltip anchor="top middle" self="bottom middle" :delay="300" max-width="280px">Back at work? This ends the break and your working hours count again.</q-tooltip>
+                </q-btn>
+                <!-- Wrapped so a click on the disabled button can still say why Time Out is locked. -->
+                <div class="time-clock__out" @click="onTimeOutBlockedClick">
+                  <q-btn
+                    :unelevated="!isOnBreak"
+                    :outline="isOnBreak"
+                    no-caps
+                    color="primary"
+                    icon="o_logout"
+                    label="Time Out"
+                    :loading="busy === 'out'"
+                    :disable="!!busy || !!timeOutBlock"
+                    @click="onTimeOut"
+                  />
+                  <q-tooltip v-if="timeOutBlock" anchor="top middle" self="bottom middle" :delay="300" max-width="280px">
+                    {{ timeOutBlock === "break" ? "End your break first." : "Complete today’s timesheet first." }}
+                  </q-tooltip>
+                </div>
+              </template>
+            </div>
+          </div>
+        </q-card-section>
+
+        <div v-if="message" :class="['time-clock__msg', `time-clock__msg--${message.type}`]" role="status">
+          <span>{{ message.text }}</span>
+          <q-btn
+            v-if="message.link"
+            unelevated
+            dense
+            no-caps
+            size="sm"
+            color="primary"
+            icon="o_event_note"
+            label="Go to Timesheet"
+            class="q-px-sm"
+            @click="openTimesheet"
+          />
+        </div>
+
+        <q-card-section v-if="!breaksOff && status.hasEmployee" class="q-pt-none">
+          <div class="record-label">Breaks{{ status.sessionCount > 1 ? " today" : "" }}</div>
+          <div v-if="!dayBreaks.length" class="time-clock__hint">No breaks yet. Use Start Break when you step away.</div>
+          <div v-else class="time-clock__breaks">
+            <div
+              v-for="item in dayBreaks"
+              :key="item.id"
+              :class="['time-clock__chip', { 'time-clock__chip--live': item.isOpen }]"
+            >
+              <q-icon :name="item.isOpen ? 'o_pause_circle' : 'o_free_breakfast'" size="16px" />
+              <span v-if="status.sessionCount > 1" class="time-clock__hint">S{{ item.sessionNumber }}</span>
+              <span class="text-weight-medium ellipsis">{{ item.reason }}</span>
+              <span class="time-clock__hint">{{ item.startText }} – {{ item.isOpen ? "now" : item.endText }}</span>
+              <span class="text-weight-medium time-clock__num">{{ human(breakSeconds(item)) }}</span>
+              <span v-if="item.approverByName" class="time-clock__hint ellipsis">
+                <q-icon name="o_verified_user" size="14px" /> {{ item.approverByName }}
+              </span>
+              <q-tooltip anchor="top middle" self="bottom middle" :delay="300" max-width="280px">
+                {{ item.reason }}, {{ item.startText }} – {{ item.isOpen ? "now" : item.endText }}.
+                Permission By: {{ item.approverByName || "not recorded" }}.
+              </q-tooltip>
+            </div>
+          </div>
+        </q-card-section>
+      </template>
+    </q-card>
+
+    <!-- Every session of the day, each measured on its own; the day total is their sum. -->
+    <q-card v-if="!loading && status.sessionCount > 0" flat bordered class="time-clock">
+      <!-- Collapsed by default; the header opens and closes it. -->
+      <q-card-section
+        class="row items-center no-wrap q-py-sm time-clock__toggle"
+        role="button"
+        tabindex="0"
+        :aria-expanded="sessionsOpen ? 'true' : 'false'"
+        @click="sessionsOpen = !sessionsOpen"
+        @keydown.enter.prevent="sessionsOpen = !sessionsOpen"
+        @keydown.space.prevent="sessionsOpen = !sessionsOpen"
+      >
+        <div class="text-subtitle1 text-weight-medium text-primary">Today's Sessions</div>
+        <div v-if="!sessionsOpen" class="time-clock__hint q-ml-sm ellipsis">{{ sessionsSummary }}</div>
+        <q-space />
+        <div class="time-clock__hint q-mr-xs">{{ status.dayDateText }}</div>
+        <q-icon name="o_expand_more" size="20px" color="primary" :class="['time-clock__chevron', { 'time-clock__chevron--open': sessionsOpen }]" />
+      </q-card-section>
+      <q-slide-transition>
+      <div v-show="sessionsOpen">
+      <q-separator />
+      <q-markup-table flat dense wrap-cells class="time-clock__sessions">
+        <thead>
+          <tr>
+            <th class="text-left">Session</th>
+            <th class="text-left">Time In</th>
+            <th class="text-left">Time Out</th>
+            <th class="text-left">Total Session</th>
+            <th v-if="!breaksOff" class="text-left">Breaks</th>
+            <th class="text-left">Net Working</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="session in liveSessions" :key="session.id">
+            <td>
+              {{ session.number }}
+              <q-badge v-if="session.isOpen" :color="session.state === 'OnBreak' ? 'amber-6' : 'positive'" :text-color="session.state === 'OnBreak' ? 'dark' : 'white'" class="q-ml-xs">
+                {{ session.state === "OnBreak" ? "On Break" : "Working" }}
+              </q-badge>
+            </td>
+            <td>{{ session.timeInText }}</td>
+            <td>{{ session.timeOutText || "—" }}</td>
+            <td class="time-clock__num">{{ human(session.gross) }}</td>
+            <td v-if="!breaksOff">
+              <div class="time-clock__num">{{ human(session.break) }} ({{ session.breakCount }})</div>
+              <div v-for="item in session.breaks" :key="item.id" class="time-clock__hint">
+                {{ item.reason }} · {{ item.startText }} – {{ item.isOpen ? "now" : item.endText }}
+                <template v-if="item.approverByName"> · Permission By {{ item.approverByName }}</template>
+              </div>
+            </td>
+            <td class="time-clock__num text-weight-medium">{{ human(session.worked) }}</td>
+          </tr>
+        </tbody>
+        <tfoot v-if="status.sessionCount > 1">
+          <tr class="text-weight-medium">
+            <td colspan="3">Day total</td>
+            <td class="time-clock__num">{{ human(live.dayGross) }}</td>
+            <td v-if="!breaksOff" class="time-clock__num">{{ human(live.dayBreak) }} ({{ status.dayBreakCount }})</td>
+            <td class="time-clock__num">{{ human(live.dayWorked) }}</td>
+          </tr>
+        </tfoot>
+      </q-markup-table>
+      </div>
+      </q-slide-transition>
+    </q-card>
+
+    <q-card v-if="!loading && isCompleted" flat bordered class="time-clock">
+      <q-card-section class="q-py-sm">
+        <div class="text-subtitle1 text-weight-medium text-primary">Final Attendance Summary</div>
+      </q-card-section>
+      <q-separator />
+      <q-card-section class="time-clock__summary">
+        <div v-for="item in summaryItems" :key="item.label">
+          <div class="record-label">{{ item.label }}</div>
+          <div class="time-clock__value">{{ item.value }}</div>
+        </div>
+      </q-card-section>
+    </q-card>
+
+    <q-card v-if="!loading && status.hasEmployee" flat bordered class="time-clock hidden">
+      <!-- Collapsed by default; the header opens and closes it. -->
+      <q-card-section
+        class="row items-center no-wrap q-py-sm time-clock__toggle"
+        role="button"
+        tabindex="0"
+        :aria-expanded="timelineOpen ? 'true' : 'false'"
+        @click="timelineOpen = !timelineOpen"
+        @keydown.enter.prevent="timelineOpen = !timelineOpen"
+        @keydown.space.prevent="timelineOpen = !timelineOpen"
+      >
+        <div class="text-subtitle1 text-weight-medium text-primary">Attendance Timeline</div>
+        <div v-if="!timelineOpen" class="time-clock__hint q-ml-sm ellipsis">{{ timelineSummary }}</div>
+        <q-space />
+        <q-icon name="o_expand_more" size="20px" color="primary" :class="['time-clock__chevron', { 'time-clock__chevron--open': timelineOpen }]" />
+      </q-card-section>
+      <q-slide-transition>
+      <div v-show="timelineOpen">
+      <q-separator />
+      <q-card-section v-if="!timeline.length" class="time-clock__hint">
+        No activity yet. Click Time In to begin your day.
+      </q-card-section>
+      <ul v-else class="time-clock__tl">
+        <li v-for="(event, index) in timeline" :key="index" :class="`time-clock__tl-item time-clock__tl-item--${event.kind}`">
+          <div class="time-clock__tl-time">{{ event.timeText }}</div>
+          <div class="time-clock__tl-dot"><i /></div>
+          <div>
+            <div><b>{{ event.title }}</b> — {{ event.detail }}</div>
+            <div v-if="event.band" :class="['time-clock__band', `time-clock__band--${event.band.kind}`]">
+              {{ event.band.text }}
+            </div>
+          </div>
+        </li>
+      </ul>
+      </div>
+      </q-slide-transition>
+    </q-card>
+
+    <!-- Start Break: a reason is required; Other asks for the employee's own words. -->
+    <q-dialog v-model="breakOpen" persistent>
+      <q-card style="width: 430px; max-width: 92vw">
+        <q-card-section class="q-pb-sm">
+          <div class="text-subtitle1 text-weight-medium text-primary">Start Break</div>
+          <div class="time-clock__hint">Please tell us why you’re taking a break.</div>
+        </q-card-section>
+        <q-card-section class="q-pt-none">
+          <q-option-group
+            v-model="breakForm.reason"
+            :options="reasonOptions"
+            color="primary"
+            class="time-clock__reasons"
+            @update:model-value="onReasonPicked"
+          />
           <q-input
-            v-model="out.note"
-            type="textarea"
+            v-if="breakForm.reason === OTHER"
+            ref="otherInput"
+            v-model="breakForm.other"
             outlined
             dense
-            autogrow
-            counter
-            maxlength="500"
-            placeholder="Anything you want to mention about today"
-            aria-label="Time-out note"
-          >
-            <q-tooltip anchor="top middle" self="bottom middle" :delay="300" max-width="280px">
-              Optional. For example why you are leaving early, or what you worked on. It is saved with today's
-              Time In - Out entry.
-            </q-tooltip>
-          </q-input>
+            maxlength="80"
+            placeholder="Enter your reason"
+            aria-label="Other reason for the break"
+            class="q-mt-sm"
+            @update:model-value="breakError = ''"
+            @keyup.enter="onStartBreak"
+          />
+          <div class="time-clock__error" role="alert">{{ breakError }}</div>
+
+          <!-- Permission By: the same field, list, default and validation as the Movement Register's Break form (_addBreak.vue). -->
+          <div class="col-12 q-mb-sm">
+            <label class="label q-mb-xs text-black">Permission By (Permission taken from / informed to the following person, and acknowledgement received)<span class="required">*</span></label>
+            <q-select
+              v-model="breakForm.approverById"
+              clearable
+              use-input
+              stack-label
+              outlined
+              hide-bottom-space
+              :dense="true"
+              :options="employeeApproverList"
+              option-value="value"
+              option-label="text"
+              emit-value
+              map-options
+              :error="breakV$.approverById.$error || !!approverError"
+              :error-message="breakV$.approverById.$errors[0]?.$message || approverError"
+              @blur="breakV$.approverById.$touch"
+              @update:model-value="approverError = ''"
+              @filter="getDefaultLeaveApproverNameForFilter"
+            >
+              <template #option="{ itemProps, opt }">
+                <q-item v-bind="itemProps">
+                  <q-item-section>
+                    <div class="row q-col-gutter-x-md items-center">
+                      <span>{{ opt.text }}</span>
+                    </div>
+                  </q-item-section>
+                </q-item>
+              </template>
+            </q-select>
+          </div>
         </q-card-section>
-        <q-separator />
-        <q-card-actions align="right">
-          <q-btn v-close-popup flat no-caps color="grey-8" label="No" :disable="busy === 'out'" />
-          <q-btn unelevated no-caps color="primary" label="Yes" :loading="busy === 'out'" @click="onConfirmTimeOut" />
+        <q-card-actions align="right" class="q-pt-none">
+          <q-btn v-close-popup outline no-caps color="primary" label="Close" :disable="busy === 'breakStart'" />
+          <q-btn unelevated no-caps color="primary" label="Start Break" :loading="busy === 'breakStart'" @click="onStartBreak" />
         </q-card-actions>
       </q-card>
     </q-dialog>
-
-    <!-- A break that was taken but never started here: entered afterwards with its clock times. -->
-    <q-dialog v-model="pastOpen" persistent>
-      <q-card style="width: 440px; max-width: 92vw">
-        <q-card-section class="row items-center no-wrap q-py-sm">
-          <q-icon :name="past.lunch ? 'o_restaurant' : 'o_more_time'" color="primary" size="20px" class="q-mr-xs" />
-          <div class="text-subtitle1 text-weight-medium text-primary">{{ past.lunch ? "Add Lunch / Dinner Break" : "Add Missed Break" }}</div>
-          <q-space />
-          <q-btn v-close-popup flat round dense icon="o_close" :disable="busy === 'breakAdd'">
-            <q-tooltip>Close</q-tooltip>
-          </q-btn>
-        </q-card-section>
-        <q-separator />
-        <q-form greedy @submit.prevent.stop="onSavePastBreak">
-          <q-card-section>
-            <div class="time-clock__hint q-mb-md">
-              {{ past.lunch ? "Choose lunch or dinner, then pick when you went out and when you came back." : "For a break you took but did not start here." }}
-              It must fall between your time in
-              ({{ status.timeInText }}) and {{ isCompleted ? `your time out (${status.timeOutText})` : "now" }}, and
-              cannot overlap another break. It is saved as a manual entry.
-            </div>
-
-            <template v-if="past.lunch">
-              <div class="time-clock__label">Meal break</div>
-              <q-btn-toggle
-                v-model="past.reason"
-                unelevated
-                no-caps
-                spread
-                toggle-color="primary"
-                color="grey-3"
-                text-color="grey-9"
-                aria-label="Lunch or dinner"
-                :options="[
-                  { label: 'Lunch', value: 'Lunch', icon: 'o_restaurant' },
-                  { label: 'Dinner', value: 'Dinner', icon: 'o_dinner_dining' }
-                ]"
-              />
-            </template>
-
-            <div v-if="!past.lunch" class="time-clock__label">Reason</div>
-            <q-select
-              v-if="!past.lunch"
-              v-model="past.reason"
-              outlined
-              dense
-              options-dense
-              hide-bottom-space
-              :options="pastReasonOptions"
-              aria-label="Reason for the break"
-            />
-            <template v-if="!past.lunch && isGatePassReason(past.reason)">
-              <div class="time-clock__label q-mt-md">Purpose of the gate pass <span class="text-negative">*</span></div>
-              <q-input
-                v-model="past.purpose"
-                outlined
-                dense
-                hide-bottom-space
-                maxlength="80"
-                placeholder="e.g. Bank work"
-                aria-label="Purpose of the gate pass"
-                :hint="`${duration(gatePassLeft)} of gate pass left today`"
-                :rules="[(value) => !!(value && value.trim()) || 'Purpose is required']"
-              />
-            </template>
-
-            <div class="row q-col-gutter-md q-mt-xs">
-              <div v-for="field in pastFields" :key="field.key" class="col-12 col-sm-6">
-                <div class="time-clock__label">{{ field.label }} <span class="text-negative">*</span></div>
-                <q-input
-                  :model-value="clockText(past[field.key])"
-                  readonly
-                  outlined
-                  dense
-                  hide-bottom-space
-                  class="cursor-pointer"
-                  placeholder="Pick a time"
-                  :aria-label="field.hint"
-                  :hint="field.hint"
-                  :rules="[() => !!past[field.key] || `${field.label} is required`]"
-                  @click="pickers[field.key]?.show()"
-                >
-                  <template #append>
-                    <q-icon name="o_access_time" class="cursor-pointer">
-                      <q-popup-proxy :ref="(el) => { pickers[field.key] = el; }" cover transition-show="scale" transition-hide="scale">
-                        <q-time
-                          :model-value="past[field.key]"
-                          mask="HH:mm"
-                          @update:model-value="(value) => onPickPastTime(field.key, value)"
-                        >
-                          <div class="row items-center justify-end">
-                            <q-btn v-close-popup flat no-caps color="primary" label="Done" />
-                          </div>
-                        </q-time>
-                      </q-popup-proxy>
-                    </q-icon>
-                  </template>
-                </q-input>
-              </div>
-            </div>
-            <div v-if="pastLength" class="time-clock__hint q-mt-sm">
-              Length: <span class="text-weight-medium">{{ pastLength }}</span>
-            </div>
-          </q-card-section>
-          <q-separator />
-          <q-card-actions align="right">
-            <q-btn v-close-popup flat no-caps color="grey-8" label="Cancel" :disable="busy === 'breakAdd'" />
-            <q-btn unelevated no-caps color="primary" type="submit" label="Add Break" :loading="busy === 'breakAdd'" />
-          </q-card-actions>
-        </q-form>
-      </q-card>
-    </q-dialog>
-  </q-card>
+  </div>
 </template>
 
 <script setup>
-// The dashboard's Time In - Out: time in, any number of breaks, time out, with the working hours
-// (total minus breaks) counting live. The server owns every figure and every rule (TimeClockRules.cs);
-// between its answers this card only adds the seconds that have passed to whichever counter is running.
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { useQuasar } from "quasar";
+// The Time In - Out card: time in, any number of breaks (one at a time, each with its Permission By), time
+// out once every break is ended and today's timesheet is filled, and time in again for a new session as often
+// as needed. Each session's working hours are its total time minus its breaks; the day's are the sum of its
+// sessions, counting live. The server owns every figure and every rule (TimeClockRules.cs) and every action
+// answers with the fresh status, so a refresh, a second tab or a new login always shows the day as it really
+// stands. Between answers this card only adds the seconds that have passed to whichever counter is running.
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
+import useVuelidate from "@vuelidate/core";
+import { required, helpers } from "@vuelidate/validators";
 import { useConfirm } from "composables/useConfirm";
-import { useNotify } from "composables/useNotify";
-import commonService from "services/common.service";
 import timeInTimeOutService from "modules/timeInTimeOut/timeInTimeOut.service";
+import { durationText } from "modules/timeInTimeOut/duration";
+import employeesService from "src/modules/employee/employee.service";
+
+// "changed": a Time In, break or Time Out was saved, so a page showing the same records (the dashboard's
+// Movement Register panel) can read them again at once.
+const emit = defineEmits(["changed"]);
 
 const RESYNC_MS = 60000;
 const MAX_SESSION_SECONDS = 24 * 3600 - 1;
-const DEFAULT_REASONS = ["Lunch", "Tea / Coffee", "Personal"];
+const OTHER = "Other";
+const DEFAULT_REASONS = ["Commute Break", "Walking Break", "Personal Break", OTHER];
 
-const $q = useQuasar();
 const router = useRouter();
 const { confirm } = useConfirm();
-const notify = useNotify();
 
 const emptyStatus = () => ({
   state: "NotStarted",
   sessionId: null,
+  sessionNumber: 0,
   hasEmployee: true,
+  onlyTimeInTimeOut: false,
   isOverdue: false,
   serverNowMs: 0,
   timeInMs: null,
@@ -670,44 +438,57 @@ const emptyStatus = () => ({
   grossSeconds: 0,
   breakSeconds: 0,
   workedSeconds: 0,
-  workedText: "",
+  breakCount: 0,
   timeOutNote: "",
-  timesheetMissing: false,
+  timesheetFilled: false,
   timesheetDateText: "",
-  pendingTimesheets: [],
-  onlyTimeInTimeOut: false,
-  breakText: "",
-  lunchSeconds: 0,
-  lunchAllowanceSeconds: 0,
-  dinnerSeconds: 0,
-  lunchLogged: false,
-  dinnerLogged: false,
-  breakUsedSeconds: 0,
-  breakStandardSeconds: 0,
-  gatePassSeconds: 0,
-  gatePassMaxSeconds: 0,
+  timesheetHours: 0,
+  timesheetHoursText: "00:00",
+  sessionCount: 0,
+  dayGrossSeconds: 0,
+  dayBreakSeconds: 0,
+  dayWorkedSeconds: 0,
+  dayBreakCount: 0,
+  dayDateText: "",
+  firstTimeInText: "",
+  lastTimeOutText: "",
+  sessions: [],
+  breakReasons: DEFAULT_REASONS,
   breaks: []
 });
 
 const loading = ref(true);
 const busy = ref("");
-const status = ref(emptyStatus());
-const breakReasons = ref(DEFAULT_REASONS);
-const otherReason = ref("");
-const breakMenu = ref(null);
-const pastOpen = ref(false);
-const outOpen = ref(false);
-const out = ref({ meal: "", note: "" });
-const past = ref({ lunch: false, reason: "Lunch", purpose: "", start: "", end: "" });
-// Break Out is the moment of leaving and Break In the moment of coming back, as the office says it.
-const pastFields = [
-  { key: "start", label: "Break Out", hint: "When you went out" },
-  { key: "end", label: "Break In", hint: "When you came back" }
-];
-const pickers = {};
 
-// Whole seconds since the server's last answer, by this device's clock. Only the difference is used, so
-// a device clock that is wrong (or in another time zone) does not matter.
+// Today's Sessions and Attendance Timeline start collapsed; their headers open and close them.
+const sessionsOpen = ref(false);
+const timelineOpen = ref(false);
+const status = ref(emptyStatus());
+
+// A message from the last action (an error, or "Break ended after ..."); it stands until the next action.
+const flash = ref(null);
+
+const breakOpen = ref(false);
+const breakForm = ref({ reason: "", other: "", approverById: "" });
+const breakError = ref("");
+// A Permission By the server did not accept (shown on the field, beside the required rule).
+const approverError = ref("");
+const otherInput = ref(null);
+
+// Permission By, as on the Movement Register's Break form (_addBreak.vue): the same rule and message, the same
+// list (employees/leave-approver/list) and the employee's leave approver as the default for each new break.
+const breakRules = {
+  approverById: { required: helpers.withMessage("Permission By is required", required) }
+};
+const breakV$ = useVuelidate(breakRules, breakForm);
+
+const employeeApproverList = ref([]);
+const employeeApproverFilter = ref([]);
+const leaveApproverId = ref("");
+let approversRequested = false;
+
+// Whole seconds since the server's last answer, by this device's clock. Only the difference is used, so a
+// device clock that is wrong (or in another time zone) does not matter.
 const receivedAt = ref(Date.now());
 const tick = ref(Date.now());
 const elapsed = computed(() => Math.max(0, Math.floor((tick.value - receivedAt.value) / 1000)));
@@ -716,47 +497,68 @@ const isNotStarted = computed(() => status.value.state === "NotStarted");
 const isWorking = computed(() => status.value.state === "Working");
 const isOnBreak = computed(() => status.value.state === "OnBreak");
 const isCompleted = computed(() => status.value.state === "Completed");
-// Time-in / time-out only mode (the API's appsettings.json, TimeClock:OnlyTimeInTimeOut): every break action
-// and the whole Breaks section are hidden, End Break included; Time Out ends a break still running.
+// Time-in / time-out only mode (the API's appsettings.json, TimeClock:OnlyTimeInTimeOut).
 const breaksOff = computed(() => !!status.value.onlyTimeInTimeOut);
 
-// Working: total and working time run. On break: total and break run, working time stands still.
+// Working: total and working time run. On break: total and break run, working time stands still. Only the
+// current (open) session runs; the day's totals run with it.
 const live = computed(() => {
   const s = status.value;
-  if (isNotStarted.value || isCompleted.value) {
-    return { gross: s.grossSeconds, break: s.breakSeconds, worked: s.workedSeconds };
+  let added = 0;
+  if (isWorking.value || isOnBreak.value) {
+    added = Math.min(s.grossSeconds + elapsed.value, MAX_SESSION_SECONDS) - s.grossSeconds;
   }
-  const gross = Math.min(s.grossSeconds + elapsed.value, MAX_SESSION_SECONDS);
-  const added = gross - s.grossSeconds;
+  const addBreak = isOnBreak.value ? added : 0;
+  const addWork = isWorking.value ? added : 0;
   return {
-    gross,
-    break: s.breakSeconds + (isOnBreak.value ? added : 0),
-    worked: s.workedSeconds + (isWorking.value ? added : 0)
+    gross: s.grossSeconds + added,
+    break: s.breakSeconds + addBreak,
+    worked: s.workedSeconds + addWork,
+    dayGross: s.dayGrossSeconds + added,
+    dayBreak: s.dayBreakSeconds + addBreak,
+    dayWorked: s.dayWorkedSeconds + addWork,
+    added
   };
 });
 
+// The day's sessions with the open one counting live.
+const liveSessions = computed(() =>
+  (status.value.sessions || []).map((session) => {
+    const added = session.isOpen ? live.value.added : 0;
+    const onBreak = session.state === "OnBreak";
+    return {
+      ...session,
+      gross: session.grossSeconds + added,
+      break: session.breakSeconds + (onBreak ? added : 0),
+      worked: session.workedSeconds + (onBreak ? 0 : added)
+    };
+  })
+);
+
+// Every break of the day, each with the number of its session.
+const dayBreaks = computed(() =>
+  (status.value.sessions || []).flatMap((session) => (session.breaks || []).map((item) => ({ ...item, sessionNumber: session.number })))
+);
+
 const stateBadge = computed(() => {
-  if (isWorking.value) return { label: "Working", icon: "o_play_circle", color: "positive", textColor: "white", tip: "You are timed in and your working hours are counting." };
-  if (onGatePassNow.value) return { label: "On gate pass", icon: "o_directions_walk", color: "warning", textColor: "dark", tip: "You are out on a gate pass. Working hours are paused until you click End Gate Pass." };
-  if (isOnBreak.value) return { label: "On break", icon: "o_pause_circle", color: "warning", textColor: "dark", tip: "You are on a break. Working hours are paused until you click End Break." };
-  if (isCompleted.value) return { label: "Timed out", icon: "o_check_circle", color: "blue-grey-6", textColor: "white", tip: "You have timed out. These are the saved hours of this session." };
-  return { label: "Not timed in", icon: "o_radio_button_unchecked", color: "grey-4", textColor: "grey-9", tip: "You have not timed in today. Click Time In to start." };
+  if (isWorking.value) return { label: "Working", color: "positive", textColor: "white", tip: "You are timed in and your working hours are counting." };
+  if (isOnBreak.value) return { label: "On Break", color: "amber-6", textColor: "dark", tip: "You are on a break. Working hours are paused until you click End Break." };
+  if (isCompleted.value) return { label: "Completed", color: "primary", textColor: "white", tip: "You have timed out. Use Time In Again if you are back at work; it starts a new session." };
+  return { label: "Not Clocked In", color: "blue-grey-4", textColor: "white", tip: "You have not timed in today. Click Time In to start." };
 });
 
 const heroHint = computed(() => {
-  if (isOnBreak.value) return onGatePassNow.value ? "Paused while you are on a gate pass" : "Paused while you are on a break";
-  if (isWorking.value) return breaksOff.value ? "Counting since your time in" : "Counting, breaks excluded";
-  if (isCompleted.value) return breaksOff.value ? "Final for this session" : "Final for this session, breaks excluded";
-  return "Time in to start your day";
+  const sessions = status.value.sessionCount > 1 ? `Today, ${status.value.sessionCount} sessions · ` : "";
+  if (isOnBreak.value) return `${sessions}Paused while you are on a break`;
+  if (isWorking.value) return sessions + (breaksOff.value ? "Counting since your time in" : "Counting, breaks excluded");
+  if (isCompleted.value) return status.value.sessionCount > 1 ? `Today, ${status.value.sessionCount} sessions, breaks excluded` : "Today, breaks excluded";
+  return "Time In to start your day";
 });
 
-// Cancelled breaks are listed but are not breaks taken.
 const breakCountText = computed(() => {
-  const real = status.value.breaks.filter((item) => !item.isGatePass);
-  const taken = real.filter((item) => !item.isCancelled).length;
-  const cancelled = real.length - taken;
-  const text = !taken ? "No breaks" : taken === 1 ? "1 break" : `${taken} breaks`;
-  return cancelled ? `${text}, ${cancelled} cancelled` : text;
+  const count = dayBreaks.value.length;
+  const text = !count ? "No breaks" : count === 1 ? "1 break" : `${count} breaks`;
+  return status.value.sessionCount > 1 ? `${text} today` : text;
 });
 
 // The date is only worth showing when it is not the obvious one: a session that began on another day.
@@ -767,150 +569,25 @@ const showTimeOutDate = computed(() =>
   !!status.value.timeOutDateText && status.value.timeOutDateText !== status.value.timeInDateText
 );
 
-// Latest first: the break in progress, or the one just taken, leads the list.
-const breaksLatestFirst = computed(() => [...status.value.breaks].sort((a, b) => b.startMs - a.startMs));
-
-// Lunch: the breaks whose reason says lunch, set against the daily allowance the server states.
-const isLunchReason = (reason) => /lunch/i.test(reason || "");
-const isMealReason = (reason) => /lunch|dinner/i.test(reason || "");
-// One lunch and one dinner a day: a meal with a break on the day cannot be taken again.
-const mealLogged = computed(() => status.value.lunchLogged || status.value.dinnerLogged);
-const isMealTaken = (reason) => isMealReason(reason) && mealLogged.value;
-const lunchAllowance = computed(() => status.value.lunchAllowanceSeconds || 0);
-const onLunchNow = computed(() => status.value.breaks.some((item) => item.isOpen && item.isLunch));
-const onDinnerNow = computed(() => status.value.breaks.some((item) => item.isOpen && item.isDinner));
-const runningSeconds = computed(() => live.value.gross - status.value.grossSeconds);
-const liveLunch = computed(() => status.value.lunchSeconds + (onLunchNow.value ? runningSeconds.value : 0));
-const liveDinner = computed(() => status.value.dinnerSeconds + (onDinnerNow.value ? runningSeconds.value : 0));
-// How far a lunch or dinner in progress has run past its allowance.
-const mealOver = computed(() => {
-  const running = onLunchNow.value ? liveLunch.value : onDinnerNow.value ? liveDinner.value : 0;
-  return lunchAllowance.value ? Math.max(0, running - lunchAllowance.value) : 0;
+// Why Time Out cannot be used now: "break" (one is running) or "timesheet" (today's is not filled).
+const timeOutBlock = computed(() => {
+  if (!(isWorking.value || isOnBreak.value)) return "";
+  if (isOnBreak.value) return "break";
+  return status.value.timesheetFilled ? "" : "timesheet";
 });
 
-// What Time Out will ask about: the day's meal break, when neither lunch nor dinner is on the day.
-const mealsNotLogged = computed(() => {
-  if (breaksOff.value || !lunchAllowance.value || isNotStarted.value || isCompleted.value || mealLogged.value) return [];
-  return ["Lunch", "Dinner"];
-});
-
-function breakTip (item) {
-  const what = item.isGatePass ? "Gate pass" : item.isLunch ? "Lunch break" : item.isDinner ? "Dinner break" : "Break";
-  if (item.isOpen) return `${what} in progress since ${item.startText}. Click End Break when you are back.`;
-  const length = duration(item.seconds);
-  // Lunch, dinner and gate pass have no start and end: an amount, added at a moment.
-  if (isLoggedAmount(item) && !item.isAddedLater) {
-    return `${what} of ${length}, added at ${item.startText} with no timer and taken off your working hours.`;
+// The message line: the last action's message, else the standing Time Out lock while working.
+const message = computed(() => {
+  if (flash.value) return flash.value;
+  if (isWorking.value && !status.value.timesheetFilled) {
+    return { type: "warning", text: "Time Out is locked until today’s timesheet is completed.", link: true };
   }
-  return item.isAddedLater
-    ? `${what} of ${length}. Manual entry: added by hand afterwards, not timed as it happened.`
-    : `${what} from ${item.startText} to ${item.endText}: ${length}, taken off your working hours.`;
+  return null;
+});
+
+function say (type, text, link = false) {
+  flash.value = { type, text, link };
 }
-
-// Gate pass: time out of the office, told by its reason like the meals, with a daily maximum.
-const isGatePassReason = (reason) => /gate[\s-]*pass/i.test(reason || "");
-const onGatePassNow = computed(() => status.value.breaks.some((item) => item.isOpen && item.isGatePass));
-// What the running thing is called on the buttons and in the questions.
-const awayName = computed(() => (onGatePassNow.value ? "Gate Pass" : "Break"));
-
-const gatePassMax = computed(() => status.value.gatePassMaxSeconds || 0);
-const liveGatePass = computed(() => status.value.gatePassSeconds + (onGatePassNow.value ? runningSeconds.value : 0));
-const gatePassLeft = computed(() => Math.max(0, gatePassMax.value - liveGatePass.value));
-const showGatePass = computed(() => gatePassMax.value > 0 && (liveGatePass.value > 0 || onGatePassNow.value));
-const gatePassHint = computed(() => {
-  const over = liveGatePass.value - gatePassMax.value;
-  if (over >= 60) return `Over the ${duration(gatePassMax.value)} by ${duration(over)}`;
-  return gatePassLeft.value >= 60 ? `${duration(gatePassLeft.value)} left of ${duration(gatePassMax.value)}` : "Fully used";
-});
-
-// Breaks against the day's standard. Going over is allowed, so this only informs.
-const breakStandard = computed(() => status.value.breakStandardSeconds || 0);
-const liveBreakUsed = computed(() =>
-  status.value.breakUsedSeconds + (isOnBreak.value && !onGatePassNow.value ? runningSeconds.value : 0)
-);
-const breakOver = computed(() => (breakStandard.value ? Math.max(0, liveBreakUsed.value - breakStandard.value) : 0));
-const breakHint = computed(() => {
-  if (!breakStandard.value) return breakCountText.value;
-  if (breakOver.value >= 60) return `${duration(breakOver.value)} over the ${minutes(breakStandard.value)} mins standard`;
-  const left = breakStandard.value - liveBreakUsed.value;
-  return left >= 60 ? `${duration(left)} left of ${minutes(breakStandard.value)} mins` : `${minutes(breakStandard.value)} mins standard used`;
-});
-
-// A reason that cannot be picked now: a meal when the day already has its lunch or dinner.
-const isReasonBlocked = (reason) => isMealTaken(reason);
-
-// The note beside a reason in the Start Break list.
-function reasonCaption (reason) {
-  if (isMealTaken(reason)) return status.value.lunchLogged ? "Lunch taken today" : "Dinner taken today";
-  if (isMealReason(reason)) return lunchAllowance.value ? `${minutes(lunchAllowance.value)} mins, no timer` : "";
-  return "";
-}
-
-// "Lunch" and "Dinner" always lead the reasons, whatever the maintained list calls them. Gate pass is not
-// a reason: it has its own button and its own dialog.
-const reasonOptions = computed(() => [
-  "Lunch",
-  "Dinner",
-  ...breakReasons.value.filter((reason) => !isMealReason(reason) && !isGatePassReason(reason))
-]);
-
-// Lunch, dinner and gate pass are amounts logged at once (no timer); only while timed in.
-const canLogAmounts = computed(() => (isWorking.value || isOnBreak.value) && !status.value.isOverdue && !breaksOff.value);
-const isLoggedAmount = (item) => !item.isOpen && !item.isCancelled && (item.isGatePass || item.isLunch || item.isDinner);
-const gatePassMinutesLeft = computed(() => Math.floor(gatePassLeft.value / 60));
-
-// The gate pass dialog: a new one, or one from the list being changed (its own minutes are free to reuse).
-const gpOpen = ref(false);
-const gp = ref({ id: null, minutes: 30, purpose: "", own: 0 });
-const gpMaxMinutes = computed(() => gatePassMinutesLeft.value + gp.value.own);
-// Steps of 5 minutes, or of 1 when fewer than 5 are left.
-const gpStep = computed(() => (gpMaxMinutes.value >= 5 ? 5 : 1));
-const gpMarkerLabels = computed(() => {
-  const max = gpMaxMinutes.value;
-  const labels = {};
-  for (let value = 30; value < max; value += 30) labels[value] = `${value}`;
-  labels[gpStep.value] = `${gpStep.value}`;
-  labels[max] = `${max}`;
-  return labels;
-});
-
-// Said once, at the moment a running gate pass reaches the daily maximum.
-watch(() => onGatePassNow.value && gatePassMax.value > 0 && gatePassLeft.value <= 0, (used, was) => {
-  if (used && !was && elapsed.value > 0) {
-    notify.warning(`You have used your ${duration(gatePassMax.value)} of gate pass for today. Please end the gate pass.`);
-  }
-});
-
-// Said once, at the moment a running lunch or dinner passes its allowance (not when the page opens on one already over).
-watch(() => mealOver.value > 0, (over, was) => {
-  if (over && !was && elapsed.value > 0) {
-    notify.warning(`Your ${minutes(lunchAllowance.value)} mins ${onDinnerNow.value ? "dinner" : "lunch"} break is over.`);
-  }
-});
-
-const minutes = (seconds) => Math.floor(Math.max(0, seconds || 0) / 60);
-
-// "13:05" from a time field as 01:05 PM, the way the card writes every other time.
-function clockText (value) {
-  // Nothing picked yet is an empty field, not midnight.
-  const match = /^(\d{1,2}):(\d{2})/.exec(value || "");
-  if (!match) return "";
-  const hour = Number(match[1]);
-  const pad = (part) => String(part).padStart(2, "0");
-  return `${pad(hour % 12 || 12)}:${match[2]} ${hour < 12 ? "AM" : "PM"}`;
-}
-
-// Shown while typing; a "To" earlier than "From" is a break over midnight, which the server judges.
-const pastLength = computed(() => {
-  const toMinutes = (value) => {
-    const match = /^(\d{1,2}):(\d{2})/.exec(value || "");
-    return match ? Number(match[1]) * 60 + Number(match[2]) : null;
-  };
-  const from = toMinutes(past.value.start);
-  const to = toMinutes(past.value.end);
-  if (from == null || to == null || to <= from) return "";
-  return duration((to - from) * 60);
-});
 
 // 04:12:35 for the running counters.
 function clock (seconds) {
@@ -919,20 +596,91 @@ function clock (seconds) {
   return `${pad(Math.floor(total / 3600))}:${pad(Math.floor((total % 3600) / 60))}:${pad(total % 60)}`;
 }
 
-// "7 hr 42 mins" for sentences; under a minute is said in seconds so a short break is not "0 mins".
-function duration (seconds) {
-  const total = Math.max(0, Math.floor(seconds || 0));
-  if (total < 60) return `${total} sec`;
-  const hours = Math.floor(total / 3600);
-  const minutes = Math.floor((total % 3600) / 60);
-  if (hours && minutes) return `${hours} hr ${minutes} mins`;
-  return hours ? `${hours} hr` : `${minutes} mins`;
+// "1h 5m 12s", "3m 47s", "27s", "1h 15m": the format shared with the Movement Register (duration.js).
+function human (seconds) {
+  return durationText(Math.round(seconds || 0));
 }
 
+function breakSeconds (item) {
+  return item.isOpen ? item.seconds + elapsed.value : item.seconds;
+}
+
+const reasonOptions = computed(() =>
+  (status.value.breakReasons?.length ? status.value.breakReasons : DEFAULT_REASONS).map((reason) => ({ label: reason, value: reason }))
+);
+
+// Every session's Time In, its breaks' starts and ends, and its Time Out, in order, with the stretch of work,
+// break or time away (between a Time Out and the next Time In) after each.
+const timeline = computed(() => {
+  const sessions = status.value.sessions || [];
+  const many = sessions.length > 1;
+  const events = [];
+  let breakNumber = 0;
+
+  sessions.forEach((session) => {
+    const tag = many ? ` (Session ${session.number})` : "";
+    events.push({ ms: session.timeInMs, timeText: session.timeInText, kind: "in", title: `Time In${tag}`, detail: "status: Working", after: "work" });
+    (session.breaks || []).forEach((item) => {
+      const n = ++breakNumber;
+      const permission = item.approverByName ? ` · Permission By ${item.approverByName}` : "";
+      events.push({ ms: item.startMs, timeText: item.startText, kind: "break", title: `Break ${n} started`, detail: `${item.reason}${permission}`, after: "break" });
+      if (!item.isOpen && item.endMs) {
+        events.push({ ms: item.endMs, timeText: item.endText, kind: "break", title: `Break ${n} ended`, detail: `actual duration ${human(item.seconds)}`, after: "work" });
+      }
+    });
+    if (session.timeOutMs) {
+      events.push({ ms: session.timeOutMs, timeText: session.timeOutText, kind: "out", title: `Time Out${tag}`, detail: `net working ${human(session.workedSeconds)}`, after: "away" });
+    }
+  });
+  events.sort((a, b) => a.ms - b.ms);
+
+  const labels = { work: "Working", break: "On break", away: "Not clocked in" };
+  return events.map((event, index) => {
+    const next = events[index + 1];
+    let band = null;
+    if (next) band = { kind: event.after, text: `${labels[event.after]} · ${human((next.ms - event.ms) / 1000)}` };
+    else if (event.after !== "away") band = { kind: event.after, text: `${labels[event.after]} · in progress` };
+    return { ...event, band };
+  });
+});
+
+// One line each collapsed section shows in its header.
+const sessionsSummary = computed(() => {
+  const count = status.value.sessionCount || 0;
+  return `${count} session${count === 1 ? "" : "s"} · ${human(live.value.dayWorked)} net working`;
+});
+const timelineSummary = computed(() => {
+  const count = timeline.value.length;
+  return count ? `${count} event${count === 1 ? "" : "s"}` : "No activity yet";
+});
+
+// The whole day: every session added up.
+const summaryItems = computed(() => {
+  const s = status.value;
+  const many = s.sessionCount > 1;
+  return [
+    { label: many ? "First Time In" : "Time In", value: s.firstTimeInText || "—" },
+    { label: many ? "Last Time Out" : "Time Out", value: s.lastTimeOutText || "—" },
+    ...(many ? [{ label: "Sessions", value: String(s.sessionCount) }] : []),
+    { label: "Total Session", value: human(s.dayGrossSeconds) },
+    { label: "Total Break", value: human(s.dayBreakSeconds) },
+    { label: "Number of Breaks", value: String(s.dayBreakCount || 0) },
+    { label: "Net Working Hours", value: human(s.dayWorkedSeconds) },
+    { label: "Timesheet Hours", value: `${s.timesheetHoursText || "00:00"} h` }
+  ];
+});
+
 function apply (resp) {
-  status.value = { ...emptyStatus(), ...resp, breaks: resp?.breaks || [] };
+  status.value = { ...emptyStatus(), ...resp, breaks: resp?.breaks || [], sessions: resp?.sessions || [], breakReasons: resp?.breakReasons?.length ? resp.breakReasons : DEFAULT_REASONS };
   receivedAt.value = Date.now();
   tick.value = receivedAt.value;
+
+  // A "complete your timesheet" message goes stale once the timesheet is filled (say, in another tab), or
+  // once there is nothing to time out of.
+  if (flash.value?.link) {
+    if (isWorking.value && status.value.timesheetFilled) say("success", "Timesheet found. You can now mark Time Out.");
+    else if (!isWorking.value) flash.value = null;
+  }
 }
 
 async function refresh (silent = false) {
@@ -945,269 +693,156 @@ async function refresh (silent = false) {
   }
 }
 
-// One action at a time. Every action answers with the fresh status; when the server refuses one (the
-// state changed in another tab or on another device), the card reloads to show what is true now.
-async function run (name, action, message) {
+// The server's refusal text, when there is one, for the message line.
+function errorText (error) {
+  const data = error?.response?.data;
+  if (typeof data === "string" && data.trim()) return data;
+  return data?.message || data?.title || "";
+}
+
+// One action at a time. Every action answers with the fresh status; when the server refuses one (the state
+// changed in another tab or on another device), the card reloads to show what is true now.
+async function run (name, action) {
   if (busy.value) return false;
   busy.value = name;
+  flash.value = null;
   try {
     apply(await action());
-    notify.success(message(status.value));
+    emit("changed", name);
     return true;
-  } catch {
-    await refresh();
+  } catch (error) {
+    await refresh(true);
+    const text = errorText(error) || "Something went wrong. Please try again.";
+    say("error", text, /timesheet/i.test(text));
     return false;
   } finally {
     busy.value = "";
   }
 }
 
-// Days worked, this week and last, whose timesheet is still to be filled; latest first.
-const pendingTimesheets = computed(() => status.value.pendingTimesheets || []);
-const timesheetReminderLabel = computed(() => {
-  const days = pendingTimesheets.value;
-  return days.length === 1 ? `Timesheet ${days[0].dateText} not filled` : `${days.length} timesheets not filled`;
-});
-const timesheetReminderText = computed(() => {
-  const days = pendingTimesheets.value;
-  return days.length === 1
-    ? `your timesheet for ${days[0].dateText} is not filled yet.`
-    : `your timesheets for ${days.length} days are not filled yet.`;
-});
-
 function openTimesheet () {
-  outOpen.value = false;
   router.push("/timesheet");
 }
 
-// Timing in also reminds about the last day worked, when its timesheet is still empty. Only a reminder.
+// The first Time In of the day, or Time In Again after a Time Out: either starts a new session.
 async function onTimeIn () {
-  const timedIn = await run("in", () => timeInTimeOutService.timeIn(), (s) => `Timed in at ${s.timeInText}.`);
-  if (timedIn && pendingTimesheets.value.length) {
-    const text = timesheetReminderText.value;
-    notify.warning(`Reminder: ${text}`, {
-      timeout: 10000,
-      actions: [
-        { label: "Open Timesheet", color: "dark", noCaps: true, handler: openTimesheet },
-        { label: "Later", color: "dark", noCaps: true }
-      ]
-    });
+  if (!(isNotStarted.value || isCompleted.value)) return;
+  await run("in", () => timeInTimeOutService.timeIn());
+}
+
+function openBreakDialog () {
+  if (!isWorking.value) {
+    say("error", isOnBreak.value ? "A break is already in progress." : "Please Time In first.");
+    return;
+  }
+  breakForm.value = { reason: "", other: "", approverById: leaveApproverId.value || "" };
+  breakError.value = "";
+  approverError.value = "";
+  breakV$.value.$reset();
+  breakOpen.value = true;
+  // Loaded when the dialog is first needed, as the Break form loads it when it opens.
+  if (!approversRequested) {
+    approversRequested = true;
+    getDefaultLeaveApproverNameForDropdown();
   }
 }
 
-function ask (title, message) {
-  return confirm({ title, message, confirmLabel: "Yes", cancelLabel: "No" });
+// From the Movement Register's Break form (_addBreak.vue): active employees, the leave approver as default.
+function getDefaultLeaveApproverNameForDropdown () {
+  employeesService.getDefaultLeaveApproverNameForDropdown().then((resp) => {
+    const responseData = resp.employees.map(item => ({
+      text: item.person.fullName,
+      value: item.id
+    }));
+    employeeApproverList.value = responseData;
+    employeeApproverFilter.value = responseData;
+    leaveApproverId.value = resp.leaveApproverId;
+    if (breakOpen.value && !breakForm.value.approverById) {
+      breakForm.value.approverById = resp.leaveApproverId;
+    }
+  }).catch(() => {
+    // The request layer has already said why; opening the dialog again tries again.
+    approversRequested = false;
+  });
 }
-
-// Opens the gate pass dialog: empty for a new one, or on the gate pass picked from the list.
-function openGatePass (item = null) {
-  const own = item ? Math.round(item.seconds / 60) : 0;
-  const max = gatePassMinutesLeft.value + own;
-  gp.value = {
-    id: item ? item.id : null,
-    own,
-    minutes: item ? own : Math.min(30, max),
-    // The reason is stored as "Gate Pass: <purpose>".
-    purpose: item ? item.reason.replace(/^gate[\s-]*pass\s*:?\s*/i, "") : ""
-  };
-  gpOpen.value = true;
-}
-
-async function onSaveGatePass () {
-  const { id, minutes: chosen } = gp.value;
-  const purpose = gp.value.purpose.trim();
-  if (!purpose || chosen <= 0) return;
-
-  const question = id
-    ? `Are you sure you want to change this gate pass to ${duration(chosen * 60)}?`
-    : `Are you sure you want to add a gate pass of ${duration(chosen * 60)}? It will be taken off your working hours straight away.`;
-  if (!await ask(id ? "Change gate pass" : "Add gate pass", question)) return;
-
-  const saved = await run(
-    "gatePass",
-    () => (id
-      ? timeInTimeOutService.updateGatePass(status.value.sessionId, id, { minutes: chosen, purpose })
-      : timeInTimeOutService.logGatePass(status.value.sessionId, { minutes: chosen, purpose })),
-    () => (id ? "Gate pass updated." : `Gate pass of ${duration(chosen * 60)} added.`)
-  );
-  if (saved) gpOpen.value = false;
-}
-
-// Cancelling a logged lunch, dinner or gate pass: a reason, then it stays in the list as cancelled, 0 mins.
-function onCancelLogged (item) {
-  const what = item.isGatePass ? "gate pass" : `${item.isDinner ? "dinner" : "lunch"} break`;
-  $q.dialog({
-    title: `Cancel ${what}`,
-    message: `Are you sure you want to cancel this ${what} of ${duration(item.seconds)}? It will be saved as 0 mins and shown ` +
-      "as cancelled, and that time will count as working hours again. Reason for cancelling:",
-    prompt: {
-      model: "",
-      type: "text",
-      outlined: true,
-      dense: true,
-      maxlength: 100,
-      placeholder: "e.g. Added by mistake",
-      "aria-label": "Reason for cancelling",
-      isValid: (value) => !!value && !!value.trim()
-    },
-    ok: { label: "Yes", unelevated: true, noCaps: true, color: "primary" },
-    cancel: { label: "No", flat: true, noCaps: true, color: "grey-8" },
-    persistent: true
-  }).onOk((reason) => {
-    run(
-      "breakCancel",
-      () => timeInTimeOutService.cancelLoggedBreak(status.value.sessionId, item.id, reason.trim()),
-      () => `${what.charAt(0).toUpperCase()}${what.slice(1)} cancelled.`
-    );
+function getDefaultLeaveApproverNameForFilter (val, update, abort) {
+  update(() => {
+    const needle = val ? val.toLowerCase() : "";
+    if (needle === "") {
+      employeeApproverList.value = employeeApproverFilter.value;
+    } else {
+      employeeApproverList.value = employeeApproverFilter.value.filter(v => v.text.toLowerCase().includes(needle));
+    }
   });
 }
 
-async function onStartBreak (reason) {
-  // Lunch and dinner are not timed: the full allowance is added at once.
-  if (isMealReason(reason)) {
-    const meal = /dinner/i.test(reason) ? "dinner" : "lunch";
-    const allowance = minutes(lunchAllowance.value);
-    const question = `Are you sure you want to add your ${meal} break? ${allowance} mins will be taken off your working hours ` +
-      "straight away. There is no timer to end.";
-    if (!await ask(`Add ${meal} break`, question)) return;
-    run("breakStart", () => timeInTimeOutService.startBreak(status.value.sessionId, reason), () => `${meal.charAt(0).toUpperCase()}${meal.slice(1)} break of ${allowance} mins added.`);
-    return;
+function onReasonPicked (value) {
+  breakError.value = "";
+  if (value === OTHER) nextTick(() => otherInput.value?.focus());
+}
+
+async function onStartBreak () {
+  const { reason, approverById } = breakForm.value;
+  const other = breakForm.value.other.trim();
+  breakError.value = !reason
+    ? "Please select a break reason."
+    : reason === OTHER && !other ? "Please enter a reason for your break." : "";
+  // Permission By is checked the way the Break form checks it, together with the reason.
+  const isValid = await breakV$.value.$validate();
+  if (breakError.value || !isValid) return;
+  const started = await run("breakStart", () => timeInTimeOutService.startBreak(status.value.sessionId, {
+    breakReason: reason,
+    otherReason: reason === OTHER ? other : "",
+    approverById
+  }));
+  if (!started && isWorking.value && flash.value) {
+    // Refused while the employee can still start a break (a reason or Permission By the server did not
+    // accept): the dialog stays open with the message, so the choice can be corrected.
+    const text = flash.value.text;
+    flash.value = null;
+    if (/permission by/i.test(text)) approverError.value = text;
+    else breakError.value = text;
+    return started;
   }
-  if (!await ask("Start break", `Are you sure you want to start a break (${reason})? Your working hours will pause until you end it.`)) return;
-  run("breakStart", () => timeInTimeOutService.startBreak(status.value.sessionId, reason), () => "Break started.");
-}
-
-function onStartOtherBreak () {
-  const reason = otherReason.value.trim();
-  if (!reason) return;
-  breakMenu.value?.hide();
-  onStartBreak(reason);
-}
-
-function runningBreakLength () {
-  const running = status.value.breaks.find((item) => item.isOpen);
-  return duration((running?.seconds || 0) + elapsed.value);
+  // Started, or the state changed meanwhile (say, a break started in another tab): the card has the truth.
+  breakOpen.value = false;
+  return started;
 }
 
 async function onEndBreak () {
-  const name = awayName.value;
-  if (!await ask(`End ${name.toLowerCase()}`, `Are you sure you want to end your ${name.toLowerCase()}? It has run for ${runningBreakLength()}.`)) return;
-  const length = runningBreakLength();
-  run("breakEnd", () => timeInTimeOutService.endBreak(status.value.sessionId), () => `${name} ended after ${length}.`);
-}
-
-// Cancelling needs a reason, so this question carries a field: Yes stays disabled until it is filled.
-function onCancelBreak () {
-  $q.dialog({
-    title: `Cancel ${awayName.value.toLowerCase()}`,
-    message: `Are you sure you want to cancel this ${awayName.value.toLowerCase()}? It will be saved as 0 mins and shown as cancelled, ` +
-      "and the time since it started will count as working hours. Reason for cancelling:",
-    prompt: {
-      model: "",
-      type: "text",
-      outlined: true,
-      dense: true,
-      maxlength: 100,
-      placeholder: "e.g. Started by mistake",
-      "aria-label": "Reason for cancelling the break",
-      isValid: (value) => !!value && !!value.trim()
-    },
-    ok: { label: "Yes", unelevated: true, noCaps: true, color: "primary" },
-    cancel: { label: "No", flat: true, noCaps: true, color: "grey-8" },
-    persistent: true
-  }).onOk((reason) => {
-    run("breakCancel", () => timeInTimeOutService.cancelBreak(status.value.sessionId, reason.trim()), () => "Break cancelled.");
-  });
-}
-
-// "13:00" plus minutes, wrapping at midnight.
-function addMinutes (value, count) {
-  const [hour, minute] = value.split(":").map(Number);
-  const total = (hour * 60 + minute + count) % 1440;
-  const pad = (part) => String(part).padStart(2, "0");
-  return `${pad(Math.floor(total / 60))}:${pad(total % 60)}`;
-}
-
-// Picking the Break Out of a lunch proposes its Break In, a full lunch later; the employee corrects it if not.
-function onPickPastTime (key, value) {
-  if (!value) return;
-  past.value[key] = value;
-  if (key === "start" && past.value.lunch && !past.value.end && lunchAllowance.value) {
-    past.value.end = addMinutes(value, minutes(lunchAllowance.value));
+  const running = status.value.breaks.find((item) => item.isOpen);
+  const ended = await run("breakEnd", () => timeInTimeOutService.endBreak(status.value.sessionId));
+  if (ended && running) {
+    const done = status.value.breaks.find((item) => item.id === running.id);
+    say("success", `Break ended after ${human(done ? done.seconds : running.seconds + elapsed.value)}. You are back to Working.`);
   }
 }
 
-// A missed break is an ordinary break: lunch, dinner and gate pass are added from their own buttons.
-const pastReasonOptions = computed(() => reasonOptions.value.filter((reason) => !isMealReason(reason)));
-
-function openPastBreak (lunch) {
-  const reasons = reasonOptions.value;
-  // A missed break opens on the first reason that is not lunch; lunch has its own button.
-  const other = reasons.find((reason) => !isMealReason(reason) && !isGatePassReason(reason));
-  past.value = { lunch, reason: lunch ? reasons[0] : other || reasons[1], purpose: "", start: "", end: "" };
-  pastOpen.value = true;
+// A click on the disabled Time Out explains what is still missing.
+function onTimeOutBlockedClick () {
+  if (busy.value || !timeOutBlock.value) return;
+  if (timeOutBlock.value === "break") say("error", "Please end your active break before marking Time Out.");
+  else say("error", "Please complete your timesheet for today before marking Time Out.", true);
 }
 
-async function onSavePastBreak () {
-  const { start, end } = past.value;
-  if (!start || !end) return;
-
-  const gatePass = !past.value.lunch && isGatePassReason(past.value.reason);
-  if (gatePass && !past.value.purpose.trim()) return;
-  const reason = gatePass ? `Gate Pass: ${past.value.purpose.trim()}` : past.value.reason;
-
-  const question = `Are you sure you want to add a ${gatePass ? "gate pass" : `${reason} break`} with Break Out ${clockText(start)} and Break In ${clockText(end)}? ` +
-    "It will be taken off your working hours.";
-  if (!await ask("Add missed break", question)) return;
-
-  const added = await run(
-    "breakAdd",
-    () => timeInTimeOutService.addPastBreak(status.value.sessionId, { startTime: start, endTime: end, breakReason: reason }),
-    () => "Break added."
-  );
-  if (added) pastOpen.value = false;
-}
-
-// The Time Out question, as the dialog asks it.
-const outQuestion = computed(() => {
-  const breaks = live.value.break ? `, with ${duration(live.value.break)} of breaks` : "";
-  return `Are you sure you want to time out? You have worked ${duration(live.value.worked)}${breaks}.` +
-    (isOnBreak.value ? ` Your running ${awayName.value.toLowerCase()} will end now.` : "");
-});
-
-// Lunch or dinner, one of them, or neither: asked only when the day has no meal break.
-const outMealOptions = computed(() => [
-  ...mealsNotLogged.value.map((meal) => ({ label: `I took a ${meal.toLowerCase()} break (${minutes(lunchAllowance.value)} mins)`, value: meal })),
-  { label: "I did not take a lunch or dinner break", value: "" }
-]);
-
-function onTimeOut () {
-  out.value = { meal: "", note: "" };
-  outOpen.value = true;
-}
-
-async function onConfirmTimeOut () {
-  const { meal, note } = out.value;
-  const done = await run(
-    "out",
-    () => timeInTimeOutService.timeOut(status.value.sessionId, { addLunch: meal === "Lunch", addDinner: meal === "Dinner", note }),
-    (s) => `Timed out. Worked ${s.workedText}.`
-  );
-  // On a refusal the card has reloaded; the dialog closes either way so it never shows a stale question.
-  outOpen.value = false;
-  return done;
-}
-
-// The reasons HR maintains for Movement Register breaks; the built-in three stand in until they load.
-function loadBreakReasons () {
-  commonService.getDropDown("Break Explanation").then((resp) => {
-    const names = (resp || []).map((item) => item.dropdownValue).filter(Boolean);
-    if (names.length) breakReasons.value = names;
-  }).catch(() => {});
+async function onTimeOut () {
+  if (timeOutBlock.value) {
+    onTimeOutBlockedClick();
+    return;
+  }
+  const ok = await confirm({
+    title: "Time Out",
+    message: `Are you sure you want to time out? You have worked ${human(live.value.worked)}` +
+      (live.value.break ? `, with ${human(live.value.break)} of breaks.` : "."),
+    confirmLabel: "Yes",
+    cancelLabel: "No"
+  });
+  if (!ok) return;
+  await run("out", () => timeInTimeOutService.timeOut(status.value.sessionId));
 }
 
 function onVisible () {
-  if (document.visibilityState === "visible") refresh(true);
+  if (document.visibilityState === "visible" && !busy.value) refresh(true);
 }
 
 let tickTimer = null;
@@ -1215,9 +850,8 @@ let resyncTimer = null;
 
 onMounted(() => {
   refresh();
-  loadBreakReasons();
   tickTimer = setInterval(() => { tick.value = Date.now(); }, 1000);
-  // Catches a time-in or a break made in another tab, and the day rolling over.
+  // Catches a time-in or a break made in another tab, a timesheet just filled, and the day rolling over.
   resyncTimer = setInterval(() => { if (!busy.value && document.visibilityState === "visible") refresh(true); }, RESYNC_MS);
   document.addEventListener("visibilitychange", onVisible);
 });
@@ -1230,11 +864,19 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+.time-clock-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
 .time-clock {
   border-radius: 12px;
 }
+.time-clock__head {
+  row-gap: 4px;
+}
 .time-clock__state {
-  padding: 4px 8px;
+  padding: 4px 10px;
   border-radius: 12px;
   font-size: 12px;
 }
@@ -1245,7 +887,7 @@ onBeforeUnmount(() => {
   gap: 16px 32px;
 }
 .time-clock__timer {
-  font-size: 32px;
+  font-size: 28px;
   font-weight: 600;
   line-height: 1.15;
   color: var(--q-primary);
@@ -1261,36 +903,17 @@ onBeforeUnmount(() => {
   min-width: 84px;
 }
 .time-clock__value {
-  font-size: 17px;
+  font-size: 15px;
   font-weight: 600;
   color: var(--ink-900);
   font-variant-numeric: tabular-nums;
 }
-.time-clock__value--break {
-  color: #8a5300;
+.time-clock__num {
+  font-variant-numeric: tabular-nums;
 }
 .time-clock__hint {
   font-size: 12px;
   color: var(--ink-500);
-}
-.time-clock__note {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 8px 10px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--brand-050, #f3f8fb);
-  font-size: 13px;
-  color: var(--ink-700);
-  white-space: pre-wrap;
-  word-break: break-word;
-}
-.time-clock__label {
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--ink-700);
-  margin-bottom: 4px;
 }
 .time-clock__help {
   cursor: help;
@@ -1301,48 +924,178 @@ onBeforeUnmount(() => {
   gap: 8px;
   margin-left: auto;
 }
-.time-clock__head {
-  row-gap: 4px;
+.time-clock__break-btn {
+  color: #8a5300 !important;
 }
-.time-clock__reminder {
-  background: #fff4e5;
+.time-clock__out {
+  display: inline-flex;
+}
+/* A disabled button swallows clicks; letting them through to the wrapper lets it explain the lock. */
+.time-clock__out :deep(.q-btn.disabled) {
+  pointer-events: none;
+}
+.time-clock__msg {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0 16px 10px;
+  padding: 6px 12px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 500;
+}
+.time-clock__msg--warning {
+  background: #fdf1dc;
   color: #8a5300;
-  border-radius: 12px;
-  padding: 0 8px;
 }
-.time-clock__warn {
-  background: #fff4e5;
-  color: #8a5300;
+.time-clock__msg--error {
+  background: #fbe7e4;
+  color: #b03a2e;
 }
-.time-clock__break.time-clock__break--cancelled {
-  background: #f5f7f8;
-  color: var(--ink-500);
-}
-.time-clock__struck {
-  text-decoration: line-through;
-}
-.time-clock__cancel-reason {
-  font-style: italic;
+.time-clock__msg--success {
+  background: #e5f6ea;
+  color: #17803a;
 }
 .time-clock__breaks {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+  margin-top: 4px;
 }
-.time-clock__break {
+.time-clock__chip {
   display: flex;
   align-items: center;
   gap: 8px;
   max-width: 100%;
-  padding: 4px 10px;
+  padding: 3px 10px;
   border: 1px solid var(--line);
   border-radius: 8px;
   font-size: 13px;
   color: var(--ink-700);
 }
-.time-clock__break--open {
-  border-color: var(--q-warning);
-  background: #fff8e1;
+.time-clock__chip--live {
+  border-color: #e8a317;
+  background: #fdf1dc;
+}
+.time-clock__summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 14px;
+}
+.time-clock__tl {
+  list-style: none;
+  margin: 0;
+  padding: 10px 16px 16px;
+}
+.time-clock__tl-item {
+  display: grid;
+  grid-template-columns: 72px 20px 1fr;
+  gap: 8px;
+  min-height: 32px;
+  font-size: 13px;
+  color: var(--ink-700);
+}
+.time-clock__tl-time {
+  text-align: right;
+  font-size: 12px;
+  color: var(--ink-500);
+  font-variant-numeric: tabular-nums;
+  padding-top: 1px;
+}
+.time-clock__tl-dot {
+  position: relative;
+}
+.time-clock__tl-dot::before {
+  content: "";
+  position: absolute;
+  left: 9px;
+  top: 0;
+  bottom: -2px;
+  width: 2px;
+  background: var(--line, #dfe3e8);
+}
+.time-clock__tl-item:last-child .time-clock__tl-dot::before {
+  bottom: auto;
+  height: 8px;
+}
+.time-clock__tl-dot i {
+  position: absolute;
+  left: 4px;
+  top: 5px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--q-primary);
+  border: 2px solid #fff;
+}
+.time-clock__tl-item--in .time-clock__tl-dot i {
+  background: var(--q-positive);
+}
+.time-clock__tl-item--break .time-clock__tl-dot i {
+  background: #e8a317;
+}
+.time-clock__tl-item--out .time-clock__tl-dot i {
+  background: var(--q-negative);
+}
+.time-clock__band {
+  display: inline-block;
+  margin: 2px 0 8px;
+  padding: 2px 10px;
+  border-radius: 5px;
+  font-size: 12px;
+}
+.time-clock__toggle {
+  cursor: pointer;
+  user-select: none;
+}
+.time-clock__toggle:focus-visible {
+  outline: 2px solid var(--q-primary);
+  outline-offset: -2px;
+}
+.time-clock__chevron {
+  transition: transform 0.2s ease;
+}
+.time-clock__chevron--open {
+  transform: rotate(180deg);
+}
+.time-clock__band--away {
+  background: #eef1f4;
+  color: #5f6b7a;
+}
+.time-clock__sessions :deep(th) {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-500);
+}
+.time-clock__sessions :deep(td) {
+  vertical-align: top;
+}
+.time-clock__band--work {
+  background: #e5f6ea;
+  color: #17803a;
+}
+.time-clock__band--break {
+  background: #fdf1dc;
+  color: #8a5300;
+}
+.time-clock__reasons :deep(.q-radio) {
+  display: flex;
+  width: 100%;
+  margin-bottom: 8px;
+  padding: 2px 6px;
+  border: 1px solid var(--line, #dfe3e8);
+  border-radius: 6px;
+}
+.time-clock__reasons :deep(> div) {
+  margin-left: 0;
+}
+.time-clock__error {
+  min-height: 18px;
+  margin-top: 4px;
+  font-size: 12px;
+  color: #b03a2e;
 }
 @media (max-width: 599px) {
   .time-clock__actions {

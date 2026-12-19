@@ -856,6 +856,26 @@
                           <q-item-section>Copy to Project Module</q-item-section>
                         </q-item>
                         <q-item
+                          v-if="props.row.isEditable && props.row.status != 'Close'"
+                          v-ripple
+                          clickable
+                          @click="onProjectTaskCopyToRequirement(
+                            props.row.id,
+                            props.row.name,
+                            props.row.project.id,
+                            props.row.projectModuleId,
+                            props.row.requirementId,
+                            refreshProjectTaskList
+                          )"
+                        >
+                          <q-item-section avatar>
+                            <q-icon name="o_post_add" size="xs" />
+                          </q-item-section>
+                          <q-item-section>
+                            Copy to Requirement
+                          </q-item-section>
+                        </q-item>
+                        <q-item
                           v-if="props.row.isEditable && (!props.row.hasTimesheet || hasOnlyAdminRole)" v-ripple clickable @click="onProjectTaskMove(props.row.id, props.row.name, props.row.projectModuleId, props.row.requirementId, 'isMove', refreshProjectTaskList)"
                         >
                           <q-item-section avatar>
@@ -1006,6 +1026,7 @@ import {
   onProjectTaskCopy,
   onProjectTaskMove,
   onProjectTaskMoveToProjectModule,
+  onProjectTaskCopyToRequirement,
   onProjectTaskNotesAdd,
   onProjectTaskWeeklyPlanAddEdit
 } from "src/modules/project-tasks/utils/dialogs.js";

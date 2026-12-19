@@ -1849,7 +1849,8 @@ namespace Vsky.Data
                 entity.Property(e => e.BreakOut).HasConversion<string>().HasMaxLength(50);
                 entity.Property(e => e.BreakIn).HasConversion<string>().HasMaxLength(50);
                 entity.Property(e => e.TotalBreak).HasConversion<string>().HasMaxLength(50);
-                // Holds the break's reason and, once cancelled, the cancellation reason after it (TimeClockRules).
+                // The break's reason ("Personal Break", "Other: ..."). Rows written by older versions may carry
+                // " | Cancelled: ..." or " | Manual" after it (TimeClockRules.CleanStoredReason).
                 entity.Property(e => e.BreakReason).IsRequired().HasMaxLength(250);
                 entity.Property(e => e.CreatedById).IsRequired().HasMaxLength(450);
                 entity.Property(e => e.CreatedOnUtc).HasPrecision(6);
@@ -1857,6 +1858,9 @@ namespace Vsky.Data
                 entity.Property(e => e.UpdatedOnUtc).HasPrecision(6);
 
                 entity.HasOne(d => d.TimeInTimeOut).WithMany(d => d.TimeInTimeOutBreakDetailList).HasForeignKey(d => d.TimeInTimeOutId);
+                // Permission By, as on the Movement Register's break.
+                entity.Property(e => e.ApproverById).HasMaxLength(450);
+                entity.HasOne(d => d.Approver).WithMany().HasForeignKey(d => d.ApproverById);
             });
 
             #endregion

@@ -149,7 +149,7 @@ namespace Vsky.Services.ProjectTasks
         #endregion
 
         #region GetProjectByName
-        Task<ProjectTask> GetProjectTaskByName(string name, string projectId, string projectModuleId, string id = null);
+        Task<ProjectTask> GetProjectTaskByName(string name, string projectId, string projectModuleId, string requirementId, string id = null);
         #endregion
 
         #region IsProjectTaskSortOrderExists

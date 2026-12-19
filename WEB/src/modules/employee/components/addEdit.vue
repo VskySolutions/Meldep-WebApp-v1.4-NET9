@@ -1310,7 +1310,6 @@
                           label="Joining Date"
                           :required="false"
                           :wrapperClass="'col-xxl-4 col-lg-4 col-md-4 col-sm-4 col-xs-12'"
-                          @update:model-value="calculateOrgLocationDuration"
                         />
                       </div>
                       <div class="col-12 col-sm-6 col-md-3">
@@ -1319,8 +1318,7 @@
                           label="Release Date/Last Date"
                           :required="false"
                           :wrapperClass="'col-xxl-4 col-lg-4 col-md-4 col-sm-4 col-xs-12'"
-                          @update:model-value="calculateOrgLocationDuration"
-                          :options="disableBeforeReleaseDate"
+                          :date-options="disableBeforeJoiningDate"
                         />
                       </div>
                     </div>
@@ -1582,17 +1580,47 @@ if (employeeId) {
 // ----------------------------------------------------------------------------------------------------------------
 // Validation Rules
 // ----------------------------------------------------------------------------------------------------------------
+function isReleaseDateValid(value, joiningDateStr) {
+  if (!value || !joiningDateStr) return true;
+
+  const releaseDate = parseDate(value);
+  const joiningDate = parseDate(joiningDateStr);
+
+  if (!releaseDate || !joiningDate) return true;
+
+  const release = new Date(
+    releaseDate.getFullYear(),
+    releaseDate.getMonth(),
+    releaseDate.getDate()
+  );
+
+  const joining = new Date(
+    joiningDate.getFullYear(),
+    joiningDate.getMonth(),
+    joiningDate.getDate()
+  );
+
+  return release >= joining;
+}
 
 const rules = {
   personId: { required: helpers.withMessage("Person name is required", required) },
   officialEmail: { email: helpers.withMessage("Invalid email", email), required: helpers.withMessage("Office Email is required", required) },
   employeeCode: { required: helpers.withMessage("Employee code required", required), minValue: helpers.withMessage("Employee code must be a positive value", minValue(0)) },
+  // releaseDateStr: {
+  //   isDate: helpers.withMessage("Date is invalid", isDate),
+  //   releaseDateStr: helpers.withMessage("End date must occur after the joining date", (value, { joiningDateStr }) => {
+  //     if (!value) return true;
+  //     return new Date(value) >= new Date(joiningDateStr);
+  //   })
+  // }
   releaseDateStr: {
     isDate: helpers.withMessage("Date is invalid", isDate),
-    releaseDateStr: helpers.withMessage("End date must occur after the joining date", (value, { joiningDateStr }) => {
-      if (!value) return true;
-      return new Date(value) >= new Date(joiningDateStr);
-    })
+    releaseDateStr: helpers.withMessage(
+      "Release Date must be on or after the Joining Date",
+      (value, { joiningDateStr }) =>
+        isReleaseDateValid(value, joiningDateStr)
+    )
   }
 };
 
@@ -3150,16 +3178,27 @@ function disableBeforOrgStartDate (date) {
   return current > start;
 }
 
-function disableBeforeReleaseDate (date) {
-  // If no Start Date is set, allow all dates
+function disableBeforeJoiningDate(date) {
   if (!model.value.joiningDateStr) {
     return true;
   }
-  const start = new Date(model.value.joiningDateStr);
-  const current = new Date(date);
 
-  // Disable dates before the Start Date
-  return current >= start;
+  const joiningDate = parseDate(model.value.joiningDateStr);
+
+  if (!joiningDate) {
+    return true;
+  }
+
+  // Quasar QDate options receives YYYY/MM/DD
+  const [year, month, day] = date.split("/").map(Number);
+  const currentDate = new Date(year, month - 1, day);
+
+  // Allow joining date and all dates after it
+  return currentDate >= new Date(
+    joiningDate.getFullYear(),
+    joiningDate.getMonth(),
+    joiningDate.getDate()
+  );
 }
 
 // Create popup
@@ -3215,8 +3254,34 @@ const selectedCountry = computed(() => {
 //     // Do something when unchecked
 //   }
 // }
-// Submit form
+function validateReleaseDate() {
+  const releaseDateValue = model.value.releaseDateStr;
 
+  // Release Date is optional
+  if (!releaseDateValue) return true;
+
+  const releaseDate = parseDate(releaseDateValue);
+  const joiningDate = parseDate(model.value.joiningDateStr);
+
+  // Invalid manually entered date
+  if (!releaseDate) {
+    notifyError({
+      message: "Please enter a valid Release Date in Other Information Tab."
+    });
+    return false;
+  }
+
+  // Release Date cannot be before Joining Date
+  if (joiningDate && !isReleaseDateValid(releaseDateValue, model.value.joiningDateStr)) {
+    notifyError({
+      message: "Release Date must be on or after the Joining Date in Other Information Tab."
+    });
+    return false;
+  }
+
+  return true;
+}
+// Submit form
 const onSubmit = async (isClose = 0) => {
   if (isClose === 1) {
     processingClose.value = true;
@@ -3225,13 +3290,32 @@ const onSubmit = async (isClose = 0) => {
     processing.value = true;
   }
   try {
-  // const addressValidation = currAddr ? await crtaddrv$.value.$validate() : true;
-    if (model.value.sameASPermanentAddress === true && model.value.addressLine1 == null) {
-      notifyError({ message: "Permanent address is blank" });
+  // // const addressValidation = currAddr ? await crtaddrv$.value.$validate() : true;
+    // if (model.value.sameASPermanentAddress === true && model.value.addressLine1 == null) {
+    //   notifyError({ message: "Permanent address is blank" });
+    //   return;
+    // }
+    // if ((!await v$.value.$validate() || (model.value.sameASPermanentAddress === false && !await crtaddrv$.value.$validate()))) {
+    //   notifyError({ message: "Required fields are blank in Employee Info. Tab" });
+    //   return;
+    // }
+    const isReleaseDateValid = validateReleaseDate();
+
+    if (!isReleaseDateValid) {
       return;
     }
-    if ((!await v$.value.$validate() || (model.value.sameASPermanentAddress === false && !await crtaddrv$.value.$validate()))) {
-      notifyError({ message: "Required fields are blank in Employee Info. Tab" });
+
+    const isValid = await v$.value.$validate();
+
+    const isAddressValid =
+      model.value.sameASPermanentAddress === false
+        ? await crtaddrv$.value.$validate()
+        : true;
+
+    if (!isValid || !isAddressValid) {
+      notifyError({
+        message: "Required fields are blank in Employee Info. Tab"
+      });
       return;
     }
     if ((mode.value === "edit" || mode.value === "add" || mode.value === "editStatus" || mode.value === "addStatus" || mode.value === "editDepartment" || mode.value === "addDepartment" || mode.value === "editDesignation" || mode.value === "addDesignation" || mode.value === "editOrgLocation" || mode.value === "addOrgLocation")) {

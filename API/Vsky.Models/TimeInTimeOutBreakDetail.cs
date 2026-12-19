@@ -20,6 +20,11 @@ public class TimeInTimeOutBreakDetail : BaseEntity
     /// <summary>Length of the finished break; null while it is running.</summary>
     public TimeSpan? TotalBreak { get; set; }
     public string BreakReason { get; set; }
+    /// <summary>
+    /// Permission By: the employee the break was approved by / informed to, as on the Movement Register's
+    /// break (MovementRegisterDetails.ApproverById). Null on breaks recorded before the field existed.
+    /// </summary>
+    public string ApproverById { get; set; }
     public string CreatedById { get; set; }
     public DateTime CreatedOnUtc { get; set; }
     public string UpdatedById { get; set; }
@@ -30,7 +35,11 @@ public class TimeInTimeOutBreakDetail : BaseEntity
     public string BreakInStr { get; set; }
     [NotMapped]
     public string BreakOutStr { get; set; }
+    /// <summary>The Permission By employee's name, filled by the queries that read it.</summary>
+    [NotMapped]
+    public string ApproverByName { get; set; }
 
     //public virtual Site Sites { get; set; }
     public virtual TimeInTimeOut TimeInTimeOut { get; set; }
+    public virtual Employee Approver { get; set; }
 }

@@ -4,7 +4,7 @@
       <div class="q-card q-gutter-xs q-pa-sm">
         <div class="row">
           <div class="col-12 col-md-8 col-lg-9 col-xxl-9 q-pr-sm">
-            <time-clock-card class="q-mb-sm" />
+            <time-clock-card class="q-mb-sm" @changed="getMovementRegisters(false)" />
             <div v-if="quickLinkRows && quickLinkRows.length > 0" class="card-header with-tools bg-white text-blue-grey-5 q-mb-sm" style="border: 1px solid #1b75ab;">
               <div class="row">
                 <div class="col-3 col-md-2 col-md-2 col-lg-2 bg-primary text-white flex flex-center">
@@ -677,7 +677,7 @@
                 <q-btn v-can
                   icon="o_add"
                   label="Break"
-                  class="bg-indigo-11 text-dark q-ml-sm"
+                  class="bg-indigo-11 text-dark q-ml-sm hidden"
                   no-caps
                   @click="onAddBreak()"
                 >
@@ -733,7 +733,41 @@
                   class="q-my-sm"
                   style="border:1px solid #0000001E;"
                 >
-                  <template v-if="line.rowType === 'MOV'">
+                  <!-- A break from Time In - Out: shown as a Break, managed on the Time In - Out card. -->
+                  <template v-if="line.rowType === 'MOV' && line.isTimeClock">
+                    <div class="row q-pa-xs items-start actions" :class="{ 'bg-orange-1': line.isOngoing }">
+                      <span class="Person cursor-pointer q-mr-sm bg-indigo-11 text-black">
+                        B
+                        <q-tooltip>Break (Time In - Out)</q-tooltip>
+                      </span>
+                      <div class="col">
+                        <div class="text-dark">
+                          <template v-if="line.isOngoing">
+                            <q-badge color="orange-8" class="q-mr-xs">
+                              <q-icon name="o_directions_walk" size="12px" class="q-mr-xs" />On Break
+                            </q-badge>
+                            <live-duration :seconds="breakSecondsOf(line)" :since="line.receivedAt" running /> so far
+                          </template>
+                          <template v-else>{{ durationText(breakSecondsOf(line)) }}</template>
+                          - {{ line.message }}
+                        </div>
+                        <div class="text-grey-7 text-caption text-italic">
+                          {{ line.employees.person.fullName }} –
+                          {{ line.startText }}<template v-if="!line.isOngoing"> to {{ line.endText }}</template>
+                          <span v-if="line.approvers?.person?.fullName"> · Permission By: {{ line.approvers.person.fullName }}</span>
+                        </div>
+                      </div>
+                      <q-icon
+                        name="o_visibility"
+                        class="actions cursor-pointer q-ml-sm"
+                        size="xs"
+                        @click="onViewTimeClockBreak(row.date, line)"
+                      >
+                        <q-tooltip>View</q-tooltip>
+                      </q-icon>
+                    </div>
+                  </template>
+                  <template v-else-if="line.rowType === 'MOV'">
                     <div class="row q-pa-xs items-start actions">
                       <span
                         class="Person cursor-pointer q-mr-sm"
@@ -885,6 +919,9 @@ import movementRegisterService from "src/modules/movementRegister/movementRegist
 import moduleService from "modules/module/module.service";
 
 import TimeClockCard from "modules/timeInTimeOut/components/TimeClockCard.vue";
+import { loadTimeClockBreakLines, dayKey, addDays, breakSecondsOf } from "src/modules/movementRegister/timeClockBreaks";
+import { durationText } from "modules/timeInTimeOut/duration";
+import LiveDuration from "modules/timeInTimeOut/components/LiveDuration.vue";
 import viewMovementRegister from "src/modules/movementRegister/components/view.vue";
 import editBreak from "src/modules/movementRegister/components/_addBreak.vue";
 import editTimeAdjustment from "src/modules/movementRegister/components/_addTimeAdjustment.vue";
@@ -1004,15 +1041,59 @@ const getMovementRegisters = async (showLoader = true) => {
       ToDate: movementRegDate.value,
       isViewMore
     };
-    const resp = await movementRegisterService.getMovementRegistersForDashboard(filters);
-    movementRegisterRows.value = (resp.moveRegisterList || []).map(row => ({
+    const requestedDate = movementRegDate.value;
+    const [resp, timeClockByDate] = await Promise.all([
+      movementRegisterService.getMovementRegistersForDashboard(filters),
+      loadTimeClockBreaksForDay(requestedDate)
+    ]);
+    // The date was changed meanwhile: the newer request shows its own day.
+    if (requestedDate !== movementRegDate.value) return;
+    movementRegisterRows.value = withTimeClockBreaks((resp.moveRegisterList || []).map(row => ({
       ...row,
       showAll: isViewMore
-    }));
+    })), timeClockByDate, requestedDate, isViewMore);
   } finally {
     if (showLoader) movementRegisterLoading.value = false;
   }
 };
+
+// Breaks taken with Time In - Out on the panel's day, as Break lines. If they cannot be read, the panel still
+// shows the Movement Register's own entries.
+function loadTimeClockBreaksForDay (day) {
+  const key = dayKey(day);
+  if (key == null) return Promise.resolve({});
+  return loadTimeClockBreakLines({ createdBy: "", employeeId: "", fromKey: key, toKey: addDays(key, 1) })
+    .catch(() => ({}));
+}
+
+// "hh:mm AM" to minutes of the day, to place a line among the register's entries by time.
+function minutesOfDay (text) {
+  const match = /(\d{1,2}):(\d{2})\s*(AM|PM)/i.exec(text || "");
+  if (!match) return null;
+  return (Number(match[1]) % 12 + (match[3].toUpperCase() === "PM" ? 12 : 0)) * 60 + Number(match[2]);
+}
+
+// Running breaks go on top, so everyone sees at once who is on break. Finished ones go among the register's
+// entries by time (latest first, as the panel lists them); the register's own entries keep their order.
+function withTimeClockBreaks (rows, byDate, day, isViewMore) {
+  const lines = (byDate[day] || []).map(line => ({ ...line, movementRegisterId: null }));
+  if (!lines.length) return rows;
+
+  let row = rows.find(item => item.date === day);
+  if (!row) {
+    row = { id: `time-clock-${day}`, date: day, movementRegisterDetails: [], showAll: isViewMore };
+    rows.unshift(row);
+  }
+  const details = [...(row.movementRegisterDetails || [])];
+  const ongoing = lines.filter(line => line.isOngoing);
+  for (const line of lines.filter(item => !item.isOngoing)) {
+    const at = minutesOfDay(line.startText);
+    const index = details.findIndex(item => !item.isTimeClock && at != null && (minutesOfDay(item.createdTimeStr) ?? Infinity) < at);
+    details.splice(index < 0 ? details.length : index, 0, line);
+  }
+  row.movementRegisterDetails = [...ongoing, ...details];
+  return rows;
+}
 
 // Filter rows by selected date
 const filteredRows = computed(() =>
@@ -1425,6 +1506,14 @@ const onView = (id, detailId) => {
   }).onCancel(() => {
   }).onDismiss(() => {
     activeRowId.value = id;
+  });
+};
+
+// View popup of a break taken with Time In - Out: the same Movement Register view, given the break.
+const onViewTimeClockBreak = (day, line) => {
+  $q.dialog({
+    component: viewMovementRegister,
+    componentProps: { timeClockBreak: { ...line, date: day } }
   });
 };
 

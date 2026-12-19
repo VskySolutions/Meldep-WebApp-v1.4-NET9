@@ -9,7 +9,7 @@
       <!-- <q-card-section class="card-header with-tools"> -->
       <div class="q-pa-md cardTable">
         <div class="q-gutter-y-md">
-          <q-tabs v-model="tab" dense class="text-primary" active-color="primary" indicator-color="primary" active-class="bg-blue-1 borderRadiusTabs" align="left" narrow-indicator inline-label mobile-arrows>
+          <q-tabs :model-value="tab" dense class="text-primary" active-color="primary" indicator-color="primary" active-class="bg-blue-1 borderRadiusTabs" align="left" narrow-indicator inline-label mobile-arrows @update:model-value="onTabChange">
             <q-tab name="1_tab" label="View Task Notes" class="q-px-lg q-mr-md" />
             <q-tab name="2_tab" label="Client Meeting Updates" class="q-px-lg q-mr-md" />
             <q-tab name="3_tab" label="Weekly Status" class="q-px-lg q-mr-md" />
@@ -29,6 +29,7 @@
 
             <q-tab-panel name="2_tab">
               <viewClientMeetingUpdatesView
+                ref="clientMeetingViewRef"
                 :id="selectedRequirementId"
                 :noteType="clientMeetingNoteType"
                 :noteTypeId="clientMeetingNoteTypeId"
@@ -41,6 +42,7 @@
 
             <q-tab-panel name="3_tab">
               <viewClientMeetingUpdatesView
+                ref="weeklyStatusViewRef"
                 :id="selectedRequirementId"
                 :noteType="weeklyStatusNoteType"
                 :noteTypeId="weeklyStatusNoteTypeId"
@@ -53,6 +55,7 @@
 
             <q-tab-panel name="4_tab">
               <viewClientMeetingUpdatesView
+                ref="weeklyNextStepViewRef"
                 :id="selectedRequirementId"
                 :noteType="weeklyNextStepNoteType"
                 :noteTypeId="weeklyNextStepNoteTypeId"
@@ -65,6 +68,7 @@
 
             <q-tab-panel name="5_tab">
               <viewClientMeetingUpdatesView
+                ref="roadBlockViewRef"
                 :id="selectedRequirementId"
                 :noteType="roadBlockNoteType"
                 :noteTypeId="roadBlockNoteTypeId"
@@ -137,6 +141,25 @@ const clientMeetingNoteTypeId = ref(null);
 const weeklyStatusNoteTypeId = ref(null);
 const weeklyNextStepNoteTypeId = ref(null);
 const roadBlockNoteTypeId = ref(null);
+
+// Each note tab's view, so leaving a tab with unsaved changes can ask to Save or Discard them first.
+const clientMeetingViewRef = ref(null);
+const weeklyStatusViewRef = ref(null);
+const weeklyNextStepViewRef = ref(null);
+const roadBlockViewRef = ref(null);
+const noteViews = {
+  "2_tab": clientMeetingViewRef,
+  "3_tab": weeklyStatusViewRef,
+  "4_tab": weeklyNextStepViewRef,
+  "5_tab": roadBlockViewRef
+};
+
+const onTabChange = async (next) => {
+  if (next === tab.value) return;
+  const view = noteViews[tab.value]?.value;
+  if (view?.isDirty && !(await view.confirmLeave("all"))) return; // save failed: stay on this tab
+  tab.value = next;
+};
 
 // Define emits
 defineEmits([...useDialogPluginComponent.emits]);

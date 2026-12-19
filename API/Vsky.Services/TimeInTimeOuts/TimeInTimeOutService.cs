@@ -154,7 +154,7 @@ namespace Vsky.Services.TimeInTimeOuts
 
         #region GetTimeInTimeOutsByEmployeeBetween
         // Title: GetTimeInTimeOutsByEmployeeBetween
-        // Description: The employee's sessions whose time-in date (UTC) lies between the two dates, both included: just the id and the time-in, to tell which sessions belong to one day.
+        // Description: The employee's sessions whose time-in date (UTC) lies between the two dates, both included, oldest first: their time-in, time-out and note, enough to measure each session of a day.
         public async Task<List<TimeInTimeOut>> GetTimeInTimeOutsByEmployeeBetween(string siteId, string employeeId, DateTime fromDate, DateTime toDate)
         {
             var from = fromDate.Date;
@@ -170,8 +170,13 @@ namespace Vsky.Services.TimeInTimeOuts
                     Id = x.Id,
                     EmployeeId = x.EmployeeId,
                     TimeInDate = x.TimeInDate,
-                    TimeIn = x.TimeIn
+                    TimeIn = x.TimeIn,
+                    TimeOutDate = x.TimeOutDate,
+                    TimeOut = x.TimeOut,
+                    TimeOutNote = x.TimeOutNote,
+                    CreatedOnUtc = x.CreatedOnUtc
                 })
+                .OrderBy(x => x.TimeInDate).ThenBy(x => x.TimeIn).ThenBy(x => x.CreatedOnUtc)
                 .ToListAsync();
         }
         #endregion
@@ -241,6 +246,8 @@ namespace Vsky.Services.TimeInTimeOuts
                     BreakIn = p.BreakIn,
                     BreakOut = p.BreakOut,
                     BreakReason = p.BreakReason,
+                    ApproverById = p.ApproverById,
+                    ApproverByName = p.Approver == null ? null : p.Approver.Person.FirstName + " " + p.Approver.Person.LastName,
                     TimeInTimeOutId = p.TimeInTimeOutId,
                     CreatedOnUtc = p.CreatedOnUtc,
                     UpdatedOnUtc = p.UpdatedOnUtc

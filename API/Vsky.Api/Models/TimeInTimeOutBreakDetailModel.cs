@@ -25,6 +25,7 @@ namespace Vsky.Api.Models
         public string BreakOutStr { get; set; }
         public string Flag { get; set; }
         public string ApproverById { get; set; }
+        public string ApproverByName { get; set; }
         public string TypeId { get; set; }
         public bool NotifyToStakeholders { get; set; }
         public string Type { get; set; }

@@ -204,7 +204,8 @@
 <script setup>
 import { ref, watch, computed, onMounted } from "vue";
 import { useAuthStore } from "stores/auth";
-import { notifySuccess, zwConfirmDelete } from "assets/utils";
+import { notifySuccess, notifyWarning, zwConfirmDelete } from "assets/utils";
+import { useConfirm } from "composables/useConfirm";
 import { getEditorConfig } from "src/composables/form-inputs/useEditorSettings.js";
 import { useQuasar } from "quasar";
 import _ from "lodash";
@@ -227,6 +228,7 @@ const props = defineProps({
 
 // common variables
 const $q = useQuasar();
+const { confirm } = useConfirm();
 const { fonts, toolbar } = getEditorConfig($q);
 const loading = ref(true);
 const processing = ref(false);
@@ -341,7 +343,7 @@ const handleNoteClick = (event, note) => {
     if (editingNoteId.value !== note.id) {
       event.preventDefault();
       event.stopPropagation();
-      startEditing(note);
+      switchEditingTo(note);
       return;
     }
 
@@ -350,8 +352,16 @@ const handleNoteClick = (event, note) => {
 
   // Clicking normal text on own note enters edit mode
   if (isEditable && editingNoteId.value !== note.id) {
-    startEditing(note);
+    switchEditingTo(note);
   }
+};
+
+// Opening another note for edit while the current one has unsaved changes asks first.
+const switchEditingTo = async (note) => {
+  if (editingNoteId.value && editingNoteId.value !== note.id) {
+    if (!(await confirmLeave("edit"))) return;
+  }
+  startEditing(note);
 };
 
 const handleEditorLinkClick = (event) => {
@@ -386,6 +396,16 @@ const isEditorEmpty = (html = "") => {
 const hasContent = computed(() => {
   return !isEditorEmpty(newNote.value);
 });
+
+// ---- Unsaved changes ----
+// An open edit whose text differs from the saved note, and/or a typed but unsent new note.
+const editDirty = computed(() =>
+  !!editingNoteId.value &&
+  (editingNoteValue.value || "").trim() !== (originalNoteValue.value || "").trim()
+);
+const draftDirty = computed(() => hasContent.value);
+const isDirty = computed(() => editDirty.value || draftDirty.value);
+const isDirtyIn = (scope) => (scope === "edit" ? editDirty.value : isDirty.value);
 
 const showSuggestions = ref(false);
 const showSuggestionsInEdit = ref(false);
@@ -514,68 +534,120 @@ function getProjectEmployees (projectId) {
   });
 }
 
-// save note
+// Saves the note being edited (note given) or the new note (no note). Resolves true when it was
+// saved; false when there was nothing to save or the API refused it (the interceptor shows why).
+const persistNote = async (note = null) => {
+  const isEditing = !!note;
+  const noteValue = (isEditing ? editingNoteValue.value : newNote.value) || "";
+  if (isEditorEmpty(noteValue)) return false;
+
+  // Extract mentioned users from the note
+  const mentionedUsers = extractMentionedUsers(noteValue);
+  const payload = {
+    id: isEditing ? note.id : null,
+    subModuleId: isEditing ? note.subModuleId : activeNoteContext.value.subModuleId,
+    moduleId: isEditing ? note.moduleId : activeNoteContext.value.moduleId,
+    note: noteValue,
+    noteTypeId: isEditing ? note.noteTypeId : activeNoteContext.value.noteTypeId,
+    type: isEditing ? note.type : activeNoteContext.value.type,
+    module: isEditing ? note.module : activeNoteContext.value.module,
+    sub_Module: isEditing ? note.sub_Module : activeNoteContext.value.sub_Module,
+    taggedPersonId: mentionedUsers.join(",")
+  };
+  try {
+    await commonService.saveNote(payload);
+  } catch (error) {
+    console.error("Error in submitting the note:", error);
+    return false;
+  }
+  notifySuccess({ message: "Note is saved successfully." });
+  getAllRequirementNoteByTypeAndRecord();
+  if (isEditing) {
+    editingNoteId.value = null;
+    originalNoteValue.value = "";
+  } else {
+    newNote.value = ""; // clear input after add
+  }
+  return true;
+};
+
+// save note (Send / ✓ buttons)
 const sendNote = async (note = null) => {
   // Prevent double submit
   if (processing.value || editNoteProcessing.value) return;
+  const isEditing = !!note;
+  const noteValue = (isEditing ? editingNoteValue.value : newNote.value) || "";
+  if (isEditorEmpty(noteValue)) {
+    if (isEditing) editingNoteId.value = null; // close edit mode
+    return;
+  }
+
+  // Enable correct loader
+  if (isEditing) {
+    editNoteProcessing.value = true;
+  } else {
+    processing.value = true;
+  }
   try {
-    // Determine if we're editing or adding
-    const isEditing = !!note;
-
-    // Get the value being saved
-    const noteValue = (isEditing ? editingNoteValue.value : newNote.value) || "";
-
-    if (isEditorEmpty(noteValue)) {
-      if (isEditing) editingNoteId.value = null;
-      return;
-    }
-
-    // Validate
-    if (!noteValue || !noteValue.trim()) {
-      if (isEditing) editingNoteId.value = null; // close edit mode
-      return;
-    }
-
-    // Enable correct loader
-    if (isEditing) {
-      editNoteProcessing.value = true;
-    } else {
-      processing.value = true;
-    }
-    // Extract mentioned users from the note
-    const mentionedUsers = extractMentionedUsers(isEditing ? editingNoteValue.value : newNote.value);
-    const payload = {
-      id: isEditing ? note.id : null,
-      subModuleId: isEditing ? note.subModuleId : activeNoteContext.value.subModuleId,
-      moduleId: isEditing ? note.moduleId : activeNoteContext.value.moduleId,
-      note: isEditing ? editingNoteValue.value : newNote.value,
-      noteTypeId: isEditing ? note.noteTypeId : activeNoteContext.value.noteTypeId,
-      type: isEditing ? note.type : activeNoteContext.value.type,
-      module: isEditing ? note.module : activeNoteContext.value.module,
-      sub_Module: isEditing ? note.sub_Module : activeNoteContext.value.sub_Module,
-      taggedPersonId: mentionedUsers.join(",")
-    };
-    await commonService.saveNote(payload)
-      .then((resp) => {
-        notifySuccess({ message: "Note is saved successfully." });
-        getAllRequirementNoteByTypeAndRecord();
-        if (isEditing) {
-          editingNoteId.value = null;
-        } else {
-          newNote.value = ""; // clear input after add
-        }
-      });
-  } catch (error) {
-    console.error("Error in submitting the note:", error);
+    await persistNote(note);
   } finally {
-    // processing.value = true;
-    // editNoteProcessing.value = true;
     setTimeout(() => {
       processing.value = false;
       editNoteProcessing.value = false;
     }, 1500);
   }
 };
+
+// Saves what is unsaved: the open edit, and with scope "all" the new note too. Stops at the first failure.
+const saveChanges = async (scope) => {
+  if (editDirty.value) {
+    const note = notes.value.find((n) => n.id === editingNoteId.value);
+    if (!note) return false;
+    if (isEditorEmpty(editingNoteValue.value)) {
+      notifyWarning({ message: "The note cannot be empty. Add some text or discard the changes." });
+      return false;
+    }
+    editNoteProcessing.value = true;
+    try {
+      if (!(await persistNote(note))) return false;
+    } finally {
+      editNoteProcessing.value = false;
+    }
+  }
+  if (scope !== "edit" && draftDirty.value) {
+    processing.value = true;
+    try {
+      if (!(await persistNote())) return false;
+    } finally {
+      processing.value = false;
+    }
+  }
+  return true;
+};
+
+const discardChanges = (scope) => {
+  if (editingNoteId.value) {
+    cancelEditing(notes.value.find((n) => n.id === editingNoteId.value));
+  }
+  if (scope !== "edit") newNote.value = "";
+};
+
+// Before leaving the note being edited ("edit") or the whole tab ("all"): Save or Discard what is
+// unsaved. Resolves true when it is fine to move on, false (stay) when the save failed.
+const confirmLeave = async (scope = "all") => {
+  if (!isDirtyIn(scope)) return true;
+  const save = await confirm({
+    title: "Unsaved changes",
+    message: "You have unsaved changes in this note. Save them before continuing?",
+    confirmLabel: "Save",
+    cancelLabel: "Discard"
+  });
+  if (save) return saveChanges(scope);
+  discardChanges(scope);
+  return true;
+};
+
+defineExpose({ isDirty, confirmLeave });
 
 // onDelete
 const onDelete = (item) => {

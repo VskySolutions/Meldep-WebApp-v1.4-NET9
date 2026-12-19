@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -16,6 +17,7 @@ using MimeKit;
 using Vsky.Api.ApiErrors;
 using Vsky.Api.Extensions;
 using Vsky.Api.Models;
+using Vsky.Core;
 using Vsky.Data;
 using Vsky.Models;
 using Vsky.Services.Common;
@@ -141,6 +143,82 @@ namespace Vsky.Api.Controllers
         }
         #endregion
 
+        #region GetMovementRegisterBreaks
+        // Title: GetMovementRegisterBreaks
+        // Description: Read only. The Time In - Out breaks that started on the site-local days from..to (yyyy-MM-dd,
+        // both included), shaped for the Movement Register, which shows them beside its own Break entries: who, the
+        // reason, Permission By, the start, and the end and length or, while it runs, that the employee is on break.
+        // Filters as the register does: createdBy "Created By Me" (the signed-in user's own) and employeeId.
+        [HttpGet("movement-register-breaks")]
+        [ReadAccess]
+        public async Task<IActionResult> GetMovementRegisterBreaks([FromQuery] string from, [FromQuery] string to, [FromQuery] string employeeId, [FromQuery] string createdBy)
+        {
+            try
+            {
+                if (!DateTime.TryParseExact(from, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var fromDay)
+                    || !DateTime.TryParseExact(to, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var toDay)
+                    || toDay < fromDay)
+                    return BadRequest("Please give a valid date range.");
+                if ((toDay - fromDay).TotalDays > MaxMovementBreakDays)
+                    fromDay = toDay.AddDays(-MaxMovementBreakDays);
+
+                var SiteId = _globalVariable.SiteId;
+                var createdById = createdBy == "Created By Me" ? User.GetLoggedInUserId<string>() : null;
+                var zone = GetSiteTimeZone();
+                var nowUtc = _siteService.GetDateTime();
+
+                // The site-local days as UTC instants: [start of from, start of the day after to).
+                var fromUtc = TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(fromDay.Date, DateTimeKind.Unspecified), zone);
+                var toUtc = TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(toDay.Date.AddDays(1), DateTimeKind.Unspecified), zone);
+
+                // Sessions are dated by their UTC time-in: a day either side covers every offset.
+                var rows = await _timeInTimeOutBreakDetailService.GetBreaksOfSiteNear(
+                    SiteId, fromUtc.Date.AddDays(-1), toUtc.Date.AddDays(1), employeeId, createdById);
+
+                var list = rows
+                    .Where(TimeClockRules.IsCounted)
+                    .Where(row => row.BreakOut.Value >= fromUtc && row.BreakOut.Value < toUtc)
+                    .Select(row =>
+                    {
+                        var start = row.BreakOut.Value;
+                        var end = row.BreakIn;
+                        var person = row.TimeInTimeOut?.Employee?.Person;
+                        return new TimeClockMovementBreakModel
+                        {
+                            Id = row.Id,
+                            TimeInTimeOutId = row.TimeInTimeOutId,
+                            Date = DateText(start, zone),
+                            EmployeeId = row.TimeInTimeOut?.EmployeeId,
+                            EmployeeName = person == null ? null : $"{person.FirstName} {person.LastName}".Trim(),
+                            Reason = TimeClockRules.CleanStoredReason(row.BreakReason),
+                            ApproverById = row.ApproverById,
+                            ApproverByName = string.IsNullOrWhiteSpace(row.ApproverByName) ? null : row.ApproverByName.Trim(),
+                            StartText = ClockText(start, zone),
+                            EndText = end == null ? null : ClockText(end.Value, zone),
+                            IsOngoing = end == null,
+                            Minutes = end == null ? null : Math.Max(1, (int)Math.Round((end.Value - start).TotalMinutes)),
+                            ElapsedMinutes = end == null ? Math.Max(0, (int)Math.Floor((nowUtc - start).TotalMinutes)) : null,
+                            DurationSeconds = end == null ? null : Math.Max(0, (int)Math.Floor((end.Value - start).TotalSeconds)),
+                            ElapsedSeconds = end == null ? Math.Max(0, (int)Math.Floor((nowUtc - start).TotalSeconds)) : null,
+                            StartSortKey = new DateTimeOffset(DateTime.SpecifyKind(start, DateTimeKind.Utc)).ToUnixTimeSeconds()
+                        };
+                    })
+                    .OrderByDescending(x => x.IsOngoing)
+                    .ThenByDescending(x => x.StartSortKey)
+                    .ToList();
+
+                return Ok(list);
+            }
+            catch (Exception ex)
+            {
+                return BadRequest(SafeErrorMessage(ex));
+            }
+        }
+
+        // The longest range read at once; the register asks for a page's days or one day.
+        private const int MaxMovementBreakDays = 92;
+        #endregion
+
         #region GetTimeInTimeOutDetailsByEmployeeId
         [HttpGet("{employeeId}")]
         public async Task<IActionResult> GetTimeInTimeOutDetailsByEmployeeId(string employeeId)
@@ -190,8 +268,8 @@ namespace Vsky.Api.Controllers
         #region Time-in / time-out only mode
         /// <summary>
         /// appsettings.json, "TimeClock:OnlyTimeInTimeOut". True turns the card into plain Time In / Time Out:
-        /// every break action (break, lunch, dinner, gate pass, missed break) is hidden on the card and refused
-        /// here. Ending a break already running stays possible, so nobody is left on a break. Default false.
+        /// Start Break is hidden on the card and refused here. Ending a break already running stays possible,
+        /// so nobody is left on a break. Default false.
         /// </summary>
         public const string OnlyTimeInTimeOutKey = "TimeClock:OnlyTimeInTimeOut";
 
@@ -199,9 +277,33 @@ namespace Vsky.Api.Controllers
             HttpContext?.RequestServices.GetService<IConfiguration>()?.GetValue(OnlyTimeInTimeOutKey, false) ?? false;
         #endregion
 
+        #region One action at a time per employee
+        // A double click, a second tab or a retried request must never open two sessions or two breaks. The
+        // rules refuse what the stored state does not allow; this makes sure two requests of the same employee
+        // are never checked against the same state at once.
+        private static readonly ConcurrentDictionary<string, SemaphoreSlim> EmployeeLocks = new ConcurrentDictionary<string, SemaphoreSlim>();
+        private const string ActionInProgress = "Another Time In - Out action is in progress. Please try again.";
+
+        [NonAction]
+        private static async Task<IActionResult> OneAtATime(string siteId, string employeeId, Func<Task<IActionResult>> action)
+        {
+            var gate = EmployeeLocks.GetOrAdd($"{siteId}|{employeeId}", _ => new SemaphoreSlim(1, 1));
+            if (!await gate.WaitAsync(TimeSpan.FromSeconds(15)))
+                return new BadRequestObjectResult(ActionInProgress);
+            try
+            {
+                return await action();
+            }
+            finally
+            {
+                gate.Release();
+            }
+        }
+        #endregion
+
         #region GetMyTimeClockStatus
         // Title: GetMyTimeClockStatus
-        // Description: The signed-in employee's current Time In - Out: the state (not started, working, on break, completed), the breaks and the gross, break and working time. Feeds the dashboard card.
+        // Description: The signed-in employee's current Time In - Out: the state (not started, working, on break, completed), the breaks, the gross, break and working time, and whether today's timesheet is filled. Feeds the Time In - Out card; read again after a refresh or a new login, so an open session or a running break is picked up where it was left.
         [HttpGet("my/status")]
         public async Task<IActionResult> GetMyTimeClockStatus()
         {
@@ -222,22 +324,22 @@ namespace Vsky.Api.Controllers
 
         #region CreateTimeInTimeOut
         // Title: CreateTimeInTimeOut
-        // Description: Times the signed-in employee in: a new session starting now. Refused while an earlier session is still open, so a double click or a second tab cannot open two.
+        // Description: Times the signed-in employee in: a new session starting now. An employee may time in again after timing out, on the same day too; each time-in is a separate session with its own breaks and hours. Refused only while a session is still open.
         [HttpPost]
         public async Task<IActionResult> InsertTimeIn()
         {
             try
             {
-                if (ModelState.IsValid)
-                {
-                    var LoggedUserId = User.GetLoggedInUserId<string>();
-                    var SiteId = _globalVariable.SiteId;
-                    var SiteData = await _siteService.GetById(SiteId);
-                    var GetDateTime = _siteService.GetDateTime(SiteData.TimeZone);
-                    //var EmployeeId = _commonService.GetEmployeeIdByUserId(SiteId, LoggedUserId);
-                    var EmployeeId = _commonService.GetEmployeeIdByUserIdAndEmail(SiteId, LoggedUserId);
+                var LoggedUserId = User.GetLoggedInUserId<string>();
+                var SiteId = _globalVariable.SiteId;
+                var EmployeeId = _commonService.GetEmployeeIdByUserIdAndEmail(SiteId, LoggedUserId);
+                if (string.IsNullOrEmpty(EmployeeId))
+                    return BadRequest(TimeClockRules.NoEmployee);
 
-                    var latest = EmployeeId == null ? null : await _timeInTimeOutService.GetTimeInTimeOutByEmployeeId(SiteId, EmployeeId);
+                return await OneAtATime(SiteId, EmployeeId, async () =>
+                {
+                    var now = _siteService.GetDateTime();
+                    var latest = await _timeInTimeOutService.GetTimeInTimeOutByEmployeeId(SiteId, EmployeeId);
                     var refusal = TimeClockRules.RefuseTimeIn(EmployeeId, latest);
                     if (refusal != null)
                         return BadRequest(refusal);
@@ -246,19 +348,17 @@ namespace Vsky.Api.Controllers
                     {
                         EmployeeId = EmployeeId,
                         SiteId = SiteId,
-                        TimeIn = GetDateTime.TimeOfDay,        // current time in 24-hour format
-                        TimeInDate = GetDateTime.Date,         // current date
+                        TimeIn = now.TimeOfDay,
+                        TimeInDate = now.Date,
                         CreatedById = LoggedUserId,
                         UpdatedById = LoggedUserId,
-                        CreatedOnUtc = GetDateTime,
-                        UpdatedOnUtc = GetDateTime
+                        CreatedOnUtc = now,
+                        UpdatedOnUtc = now
                     };
                     _timeInTimeOutService.InsertTimeInTimeOut(entity);
 
                     return Ok(await BuildTimeClockStatus(SiteId, EmployeeId));
-                }
-                // Return model state errors if the model state is not valid
-                return ModelStateError(ModelState);
+                });
             }
             catch (Exception ex)
             {
@@ -269,87 +369,49 @@ namespace Vsky.Api.Controllers
 
         #region UpdateTimeInTimeOut
         // Title: UpdateTimeInTimeOut
-        // Description: Times the signed-in employee out of their open session. A break still running is ended at the same moment, and the session stores its total hours, total break and actual (working) hours. AddLunch / AddDinner: the employee confirmed, when asked at the time-out, a lunch / dinner they had not logged; a full meal break is then added so the working hours are exact. Note: an optional message saved with the session.
+        // Description: Times the signed-in employee out of their open session. Refused while a break is running (it must be ended first) and while the timesheet of the session's day is not filled. Stores the total hours, total break and actual (working) hours: working = total - breaks, each break measured from its real start and end. Note: an optional message saved with the session.
         [HttpPut("{id}")]
         [SiteOwned(typeof(Vsky.Models.TimeInTimeOut))]
         public async Task<IActionResult> UpdateTimeOut(string id, TimeClockTimeOutModel model)
         {
             try
             {
-                if (ModelState.IsValid)
+                var LoggedUserId = User.GetLoggedInUserId<string>();
+                var SiteId = _globalVariable.SiteId;
+                var EmployeeId = _commonService.GetEmployeeIdByUserIdAndEmail(SiteId, LoggedUserId);
+                if (string.IsNullOrEmpty(EmployeeId))
+                    return BadRequest(TimeClockRules.NoEmployee);
+
+                return await OneAtATime(SiteId, EmployeeId, async () =>
                 {
-                    var LoggedUserId = User.GetLoggedInUserId<string>();
-                    var SiteId = _globalVariable.SiteId;
-                    var SiteData = await _siteService.GetById(SiteId);
-                    var GetDateTime = _siteService.GetDateTime(SiteData.TimeZone);
-                    var EmployeeId = _commonService.GetEmployeeIdByUserIdAndEmail(SiteId, LoggedUserId);
-
-                    // Fetch the time in time out entity by its ID
+                    var now = _siteService.GetDateTime();
                     var entity = await _timeInTimeOutService.GetTimeInTimeOutById(id);
-
-                    // If no time in time out is found with the given ID, return a bad request with an error message
                     if (entity == null)
                         return BadRequest(new BadRequestError("No time in time out found with the specified id."));
 
-                    // In time-in / time-out only mode there are no breaks to confirm either.
-                    var addLunch = !OnlyTimeInTimeOut && (model?.AddLunch ?? false);
-                    var addDinner = !OnlyTimeInTimeOut && (model?.AddDinner ?? false);
+                    var breakList = await _timeInTimeOutBreakDetailService.GetBreakInOutByTimeInOutId(entity.Id);
+                    var timesheetFilled = await IsTimesheetFilled(SiteId, EmployeeId, entity);
 
-                    var refusal = TimeClockRules.RefuseTimeOut(entity, EmployeeId) ?? TimeClockRules.RefuseNote(model?.Note);
+                    var refusal = TimeClockRules.RefuseTimeOut(entity, EmployeeId, breakList, timesheetFilled, model?.Note);
                     if (refusal != null)
                         return BadRequest(refusal);
 
-                    // Nobody is on a break after they have left: a running break ends with the session.
-                    var breakList = await _timeInTimeOutBreakDetailService.GetBreakInOutByTimeInOutId(entity.Id);
-                    var openBreak = TimeClockRules.OpenBreakOf(breakList);
-                    if (openBreak != null)
-                    {
-                        TimeClockRules.EndBreak(openBreak, GetDateTime);
-                        openBreak.UpdatedById = LoggedUserId;
-                        openBreak.UpdatedOnUtc = GetDateTime;
-                        _timeInTimeOutBreakDetailService.UpdateTimeInTimeOutBreakDetail(openBreak);
-                    }
-
-                    // A lunch or dinner taken but never logged, confirmed in the time-out question. The rule
-                    // itself declines a meal that is already on the session.
-                    var dayBreaks = addLunch || addDinner ? await GetDayBreaks(SiteId, entity, breakList) : breakList;
-                    foreach (var dinner in new[] { false, true })
-                    {
-                        // Not asked for, or the day already has its meal break (lunch or dinner, one a day).
-                        if (!(dinner ? addDinner : addLunch)
-                            || TimeClockRules.IsMealLogged(dayBreaks, dinner: false)
-                            || TimeClockRules.IsMealLogged(dayBreaks, dinner: true))
-                            continue;
-
-                        var mealBreak = TimeClockRules.NewMealBreakAtTimeOut(entity, breakList, dinner, GetDateTime);
-                        if (mealBreak == null)
-                            continue;
-
-                        mealBreak.CreatedById = LoggedUserId;
-                        mealBreak.UpdatedById = LoggedUserId;
-                        _timeInTimeOutBreakDetailService.InsertTimeInTimeOutBreakDetail(mealBreak);
-                        breakList.Add(mealBreak);
-                        // Lunch or dinner, never both.
-                        break;
-                    }
-
                     // Total = time in to time out, Actual = Total - breaks; each capped below 24 hours (SQL time).
-                    var totals = TimeClockRules.TotalsAtTimeOut(entity, breakList, GetDateTime);
+                    var totals = TimeClockRules.TotalsAtTimeOut(entity, breakList, now);
 
-                    entity.TimeOut = GetDateTime.TimeOfDay;
-                    entity.TimeOutDate = GetDateTime.Date;
+                    entity.TimeOut = now.TimeOfDay;
+                    entity.TimeOutDate = now.Date;
                     entity.TotalHours = totals.TotalHours;
                     entity.TotalBreak = totals.TotalBreak;
                     entity.ActualHours = totals.ActualHours;
                     entity.TimeOutNote = TimeClockRules.CleanNote(model?.Note);
                     entity.UpdatedById = LoggedUserId;
-                    entity.UpdatedOnUtc = GetDateTime;
+                    entity.UpdatedOnUtc = now;
 
                     _timeInTimeOutService.UpdateTimeInTimeOut(entity);
 
                     return Ok(await BuildTimeClockStatus(SiteId, entity.EmployeeId));
-                }
-                return ModelStateError(ModelState);
+                });
             }
             catch (Exception ex)
             {
@@ -360,7 +422,7 @@ namespace Vsky.Api.Controllers
 
         #region StartBreak
         // Title: StartBreak
-        // Description: Starts a break in the signed-in employee's open session, now. Refused when not timed in, already timed out, already on a break, or when the session is not theirs.
+        // Description: Starts a break in the signed-in employee's open session, now. The reason is required: Commute Break, Walking Break, Personal Break, or Other with the employee's own words. Permission By is required too: an active employee of the site, the same list as the Movement Register's break, saved on the break. Refused when not timed in, already timed out, already on a break, or when the session is not theirs. Breaks here are part of Time In - Out only; they are not Movement Register entries.
         [HttpPost("{id}/break/start")]
         [SiteOwned(typeof(Vsky.Models.TimeInTimeOut))]
         public async Task<IActionResult> StartBreak(string id, TimeClockBreakStartModel model)
@@ -371,44 +433,37 @@ namespace Vsky.Api.Controllers
             {
                 var LoggedUserId = User.GetLoggedInUserId<string>();
                 var SiteId = _globalVariable.SiteId;
-                var SiteData = await _siteService.GetById(SiteId);
-                var GetDateTime = _siteService.GetDateTime(SiteData.TimeZone);
                 var EmployeeId = _commonService.GetEmployeeIdByUserIdAndEmail(SiteId, LoggedUserId);
+                if (string.IsNullOrEmpty(EmployeeId))
+                    return BadRequest(TimeClockRules.NoEmployee);
 
-                var entity = await _timeInTimeOutService.GetTimeInTimeOutById(id);
-                var breakList = entity == null
-                    ? new List<TimeInTimeOutBreakDetail>()
-                    : await _timeInTimeOutBreakDetailService.GetBreakInOutByTimeInOutId(entity.Id);
-
-                var refusal = TimeClockRules.RefuseBreakStart(entity, EmployeeId, breakList, model?.BreakReason, GetDateTime);
-                // One lunch and one dinner a day, and at most two hours of gate pass, across the day's sessions.
-                if (refusal == null)
+                return await OneAtATime(SiteId, EmployeeId, async () =>
                 {
-                    var dayBreaks = await GetDayBreaks(SiteId, entity, breakList);
-                    refusal = TimeClockRules.RefuseSecondMeal(model?.BreakReason, dayBreaks)
-                        ?? TimeClockRules.RefuseGatePass(model?.BreakReason, dayBreaks, GetDateTime, null);
-                }
-                if (refusal != null)
-                    return BadRequest(refusal);
+                    var now = _siteService.GetDateTime();
+                    var entity = await _timeInTimeOutService.GetTimeInTimeOutById(id);
+                    var breakList = entity == null
+                        ? new List<TimeInTimeOutBreakDetail>()
+                        : await _timeInTimeOutBreakDetailService.GetBreakInOutByTimeInOutId(entity.Id);
 
-                // Lunch and dinner have no timer: the full 45 minutes are logged at once. Any other reason
-                // starts a break that runs until it is ended.
-                var dinner = TimeClockRules.IsDinnerReason(model?.BreakReason);
-                var newBreak = dinner != null
-                    ? TimeClockRules.NewMealBreak(entity.Id, dinner.Value, GetDateTime)
-                    : new TimeInTimeOutBreakDetail
+                    string reason = null;
+                    var refusal = TimeClockRules.RefuseBreakStart(entity, EmployeeId, breakList, now)
+                        ?? TimeClockRules.NormalizeReason(model?.BreakReason, model?.OtherReason, out reason);
+                    if (refusal == null)
                     {
-                        TimeInTimeOutId = entity.Id,
-                        BreakOut = GetDateTime,
-                        BreakReason = TimeClockRules.CleanReason(model?.BreakReason),
-                        CreatedOnUtc = GetDateTime,
-                        UpdatedOnUtc = GetDateTime
-                    };
-                newBreak.CreatedById = LoggedUserId;
-                newBreak.UpdatedById = LoggedUserId;
-                _timeInTimeOutBreakDetailService.InsertTimeInTimeOutBreakDetail(newBreak);
+                        // The same employees the Permission By dropdown offers (employees/leave-approver/list).
+                        var activeEmployees = await _employeeService.GetAllActiveEmployeeListForDropdown(SiteId);
+                        refusal = TimeClockRules.RefusePermissionBy(model?.ApproverById, activeEmployees.Select(e => e.Id));
+                    }
+                    if (refusal != null)
+                        return BadRequest(refusal);
 
-                return Ok(await BuildTimeClockStatus(SiteId, EmployeeId));
+                    var newBreak = TimeClockRules.NewBreak(entity.Id, reason, model.ApproverById, now);
+                    newBreak.CreatedById = LoggedUserId;
+                    newBreak.UpdatedById = LoggedUserId;
+                    _timeInTimeOutBreakDetailService.InsertTimeInTimeOutBreakDetail(newBreak);
+
+                    return Ok(await BuildTimeClockStatus(SiteId, EmployeeId));
+                });
             }
             catch (Exception ex)
             {
@@ -419,7 +474,7 @@ namespace Vsky.Api.Controllers
 
         #region EndBreak
         // Title: EndBreak
-        // Description: Ends the running break of the signed-in employee's open session, now, and stores its length.
+        // Description: Ends the running break of the signed-in employee's open session, now, and stores its real length (end - start). Working hours count again from this moment.
         [HttpPut("{id}/break/end")]
         [SiteOwned(typeof(Vsky.Models.TimeInTimeOut))]
         public async Task<IActionResult> EndBreak(string id)
@@ -428,252 +483,30 @@ namespace Vsky.Api.Controllers
             {
                 var LoggedUserId = User.GetLoggedInUserId<string>();
                 var SiteId = _globalVariable.SiteId;
-                var SiteData = await _siteService.GetById(SiteId);
-                var GetDateTime = _siteService.GetDateTime(SiteData.TimeZone);
                 var EmployeeId = _commonService.GetEmployeeIdByUserIdAndEmail(SiteId, LoggedUserId);
+                if (string.IsNullOrEmpty(EmployeeId))
+                    return BadRequest(TimeClockRules.NoEmployee);
 
-                var entity = await _timeInTimeOutService.GetTimeInTimeOutById(id);
-                var breakList = entity == null
-                    ? new List<TimeInTimeOutBreakDetail>()
-                    : await _timeInTimeOutBreakDetailService.GetBreakInOutByTimeInOutId(entity.Id);
-
-                var refusal = TimeClockRules.RefuseBreakEnd(entity, EmployeeId, breakList);
-                if (refusal != null)
-                    return BadRequest(refusal);
-
-                var openBreak = TimeClockRules.OpenBreakOf(breakList);
-                TimeClockRules.EndBreak(openBreak, GetDateTime);
-                openBreak.UpdatedById = LoggedUserId;
-                openBreak.UpdatedOnUtc = GetDateTime;
-                _timeInTimeOutBreakDetailService.UpdateTimeInTimeOutBreakDetail(openBreak);
-
-                return Ok(await BuildTimeClockStatus(SiteId, EmployeeId));
-            }
-            catch (Exception ex)
-            {
-                return BadRequest(SafeErrorMessage(ex));
-            }
-        }
-        #endregion
-
-        #region AddPastBreak
-        // Title: AddPastBreak
-        // Description: Adds a break the signed-in employee took but forgot to clock, from its start and end clock times (site time). Allowed on their open session and on the one they timed out of, whose stored totals are then worked out again. Refused when the break falls outside the session or overlaps another break.
-        [HttpPost("{id}/break/add")]
-        [SiteOwned(typeof(Vsky.Models.TimeInTimeOut))]
-        public async Task<IActionResult> AddPastBreak(string id, TimeClockPastBreakModel model)
-        {
-            if (OnlyTimeInTimeOut) return BadRequest(TimeClockRules.BreaksTurnedOff);
-
-            try
-            {
-                var LoggedUserId = User.GetLoggedInUserId<string>();
-                var SiteId = _globalVariable.SiteId;
-                var SiteData = await _siteService.GetById(SiteId);
-                var GetDateTime = _siteService.GetDateTime(SiteData.TimeZone);
-                var EmployeeId = _commonService.GetEmployeeIdByUserIdAndEmail(SiteId, LoggedUserId);
-
-                var entity = await _timeInTimeOutService.GetTimeInTimeOutById(id);
-                var breakList = entity == null
-                    ? new List<TimeInTimeOutBreakDetail>()
-                    : await _timeInTimeOutBreakDetailService.GetBreakInOutByTimeInOutId(entity.Id);
-
-                var refusal = TimeClockRules.ResolvePastBreak(
-                    entity, EmployeeId, breakList,
-                    ParseClock(model?.StartTime), ParseClock(model?.EndTime), model?.BreakReason,
-                    GetSiteTimeZone(), GetDateTime,
-                    out var startUtc, out var endUtc);
-                // One lunch and one dinner a day, and at most two hours of gate pass, across the day's sessions.
-                if (refusal == null)
+                return await OneAtATime(SiteId, EmployeeId, async () =>
                 {
-                    var dayBreaks = await GetDayBreaks(SiteId, entity, breakList);
-                    // Lunch, dinner and gate pass are stated amounts with their own way in, not breaks with times.
-                    refusal = (TimeClockRules.IsDinnerReason(model?.BreakReason) != null ? TimeClockRules.MealNotABreak : null)
-                        ?? TimeClockRules.RefuseGatePass(model?.BreakReason, dayBreaks, GetDateTime, endUtc - startUtc);
-                }
-                if (refusal != null)
-                    return BadRequest(refusal);
+                    var now = _siteService.GetDateTime();
+                    var entity = await _timeInTimeOutService.GetTimeInTimeOutById(id);
+                    var breakList = entity == null
+                        ? new List<TimeInTimeOutBreakDetail>()
+                        : await _timeInTimeOutBreakDetailService.GetBreakInOutByTimeInOutId(entity.Id);
 
-                var pastBreak = TimeClockRules.NewPastBreak(entity.Id, startUtc, endUtc, model?.BreakReason, GetDateTime);
-                pastBreak.CreatedById = LoggedUserId;
-                pastBreak.UpdatedById = LoggedUserId;
-                _timeInTimeOutBreakDetailService.InsertTimeInTimeOutBreakDetail(pastBreak);
+                    var refusal = TimeClockRules.RefuseBreakEnd(entity, EmployeeId, breakList);
+                    if (refusal != null)
+                        return BadRequest(refusal);
 
-                // A session already timed out has its totals stored: they now include this break.
-                var timeOutUtc = TimeClockRules.TimeOutUtcOf(entity);
-                if (timeOutUtc != null)
-                {
-                    breakList.Add(pastBreak);
-                    var totals = TimeClockRules.TotalsAtTimeOut(entity, breakList, timeOutUtc.Value);
-                    entity.TotalHours = totals.TotalHours;
-                    entity.TotalBreak = totals.TotalBreak;
-                    entity.ActualHours = totals.ActualHours;
-                    entity.UpdatedById = LoggedUserId;
-                    entity.UpdatedOnUtc = GetDateTime;
-                    _timeInTimeOutService.UpdateTimeInTimeOut(entity);
-                }
+                    var openBreak = TimeClockRules.OpenBreakOf(breakList);
+                    TimeClockRules.EndBreak(openBreak, now);
+                    openBreak.UpdatedById = LoggedUserId;
+                    openBreak.UpdatedOnUtc = now;
+                    _timeInTimeOutBreakDetailService.UpdateTimeInTimeOutBreakDetail(openBreak);
 
-                return Ok(await BuildTimeClockStatus(SiteId, EmployeeId));
-            }
-            catch (Exception ex)
-            {
-                return BadRequest(SafeErrorMessage(ex));
-            }
-        }
-
-        // "13:05" (24-hour, as a time field sends it) to a time of day; null when it is not one.
-        private static TimeSpan? ParseClock(string text)
-        {
-            return TimeSpan.TryParseExact((text ?? "").Trim(), new[] { @"h\:mm", @"hh\:mm", @"hh\:mm\:ss" }, CultureInfo.InvariantCulture, out var clock)
-                && clock >= TimeSpan.Zero && clock < TimeSpan.FromDays(1)
-                ? clock
-                : (TimeSpan?)null;
-        }
-        #endregion
-
-        #region Gate pass
-        // Title: LogGatePass
-        // Description: Logs a gate pass on the signed-in employee's open session for the minutes chosen (the slider on the card). It counts in full from now, comes off the working hours, and the day's gate passes may not pass two hours.
-        [HttpPost("{id}/gate-pass")]
-        [SiteOwned(typeof(Vsky.Models.TimeInTimeOut))]
-        public async Task<IActionResult> LogGatePass(string id, TimeClockGatePassModel model)
-        {
-            return await SaveGatePass(id, null, model);
-        }
-
-        // Title: UpdateGatePass
-        // Description: Changes the minutes (and purpose) of a gate pass already logged, within the same two hours a day.
-        [HttpPut("{id}/gate-pass/{breakId}")]
-        [SiteOwned(typeof(Vsky.Models.TimeInTimeOut))]
-        public async Task<IActionResult> UpdateGatePass(string id, string breakId, TimeClockGatePassModel model)
-        {
-            return await SaveGatePass(id, breakId, model);
-        }
-
-        // Title: CancelGatePass
-        // Description: Cancels a logged gate pass, lunch or dinner (the entries that have no timer) with a reason. It stays on the day as cancelled and counts 0 minutes.
-        [HttpPut("{id}/gate-pass/{breakId}/cancel")]
-        [HttpPut("{id}/break/{breakId}/cancel")]
-        [SiteOwned(typeof(Vsky.Models.TimeInTimeOut))]
-        public async Task<IActionResult> CancelGatePass(string id, string breakId, TimeClockBreakCancelModel model)
-        {
-            if (OnlyTimeInTimeOut) return BadRequest(TimeClockRules.BreaksTurnedOff);
-
-            try
-            {
-                var LoggedUserId = User.GetLoggedInUserId<string>();
-                var SiteId = _globalVariable.SiteId;
-                var GetDateTime = _siteService.GetDateTime();
-                var EmployeeId = _commonService.GetEmployeeIdByUserIdAndEmail(SiteId, LoggedUserId);
-
-                var entity = await _timeInTimeOutService.GetTimeInTimeOutById(id);
-                var breakList = entity == null
-                    ? new List<TimeInTimeOutBreakDetail>()
-                    : await _timeInTimeOutBreakDetailService.GetBreakInOutByTimeInOutId(entity.Id);
-                var gatePass = TimeClockRules.LoggedBreakOf(breakList, breakId);
-
-                var refusal = TimeClockRules.RefuseGatePassCancel(entity, EmployeeId, gatePass, model?.CancelReason);
-                if (refusal != null)
-                    return BadRequest(refusal);
-
-                TimeClockRules.CancelBreak(gatePass, model.CancelReason);
-                gatePass.UpdatedById = LoggedUserId;
-                gatePass.UpdatedOnUtc = GetDateTime;
-                _timeInTimeOutBreakDetailService.UpdateTimeInTimeOutBreakDetail(gatePass);
-
-                return Ok(await BuildTimeClockStatus(SiteId, EmployeeId));
-            }
-            catch (Exception ex)
-            {
-                return BadRequest(SafeErrorMessage(ex));
-            }
-        }
-
-        // Logging a new gate pass (breakId null) and changing one share every check.
-        [NonAction]
-        private async Task<IActionResult> SaveGatePass(string id, string breakId, TimeClockGatePassModel model)
-        {
-            if (OnlyTimeInTimeOut) return BadRequest(TimeClockRules.BreaksTurnedOff);
-
-            try
-            {
-                var LoggedUserId = User.GetLoggedInUserId<string>();
-                var SiteId = _globalVariable.SiteId;
-                var GetDateTime = _siteService.GetDateTime();
-                var EmployeeId = _commonService.GetEmployeeIdByUserIdAndEmail(SiteId, LoggedUserId);
-
-                var entity = await _timeInTimeOutService.GetTimeInTimeOutById(id);
-                var breakList = entity == null
-                    ? new List<TimeInTimeOutBreakDetail>()
-                    : await _timeInTimeOutBreakDetailService.GetBreakInOutByTimeInOutId(entity.Id);
-
-                var gatePass = breakId == null ? null : TimeClockRules.GatePassOf(breakList, breakId);
-                if (breakId != null && gatePass == null)
-                    return BadRequest(TimeClockRules.GatePassNotFound);
-
-                // Two hours a day, across the day's sessions.
-                var dayBreaks = entity == null ? breakList : await GetDayBreaks(SiteId, entity, breakList);
-                var refusal = TimeClockRules.RefuseGatePassLog(entity, EmployeeId, dayBreaks, model?.Minutes ?? 0, model?.Purpose, breakId, GetDateTime);
-                if (refusal != null)
-                    return BadRequest(refusal);
-
-                if (gatePass == null)
-                {
-                    gatePass = TimeClockRules.NewGatePass(entity.Id, model.Minutes, model.Purpose, GetDateTime);
-                    gatePass.CreatedById = LoggedUserId;
-                    gatePass.UpdatedById = LoggedUserId;
-                    _timeInTimeOutBreakDetailService.InsertTimeInTimeOutBreakDetail(gatePass);
-                }
-                else
-                {
-                    TimeClockRules.SetGatePass(gatePass, model.Minutes, model.Purpose);
-                    gatePass.UpdatedById = LoggedUserId;
-                    gatePass.UpdatedOnUtc = GetDateTime;
-                    _timeInTimeOutBreakDetailService.UpdateTimeInTimeOutBreakDetail(gatePass);
-                }
-
-                return Ok(await BuildTimeClockStatus(SiteId, EmployeeId));
-            }
-            catch (Exception ex)
-            {
-                return BadRequest(SafeErrorMessage(ex));
-            }
-        }
-        #endregion
-
-        #region CancelBreak
-        // Title: CancelBreak
-        // Description: Cancels the running break of the signed-in employee's open session (started by mistake, called back to work). The break stays on the day as cancelled, with the reason given, and counts 0 minutes.
-        [HttpPut("{id}/break/cancel")]
-        [SiteOwned(typeof(Vsky.Models.TimeInTimeOut))]
-        public async Task<IActionResult> CancelBreak(string id, TimeClockBreakCancelModel model)
-        {
-            if (OnlyTimeInTimeOut) return BadRequest(TimeClockRules.BreaksTurnedOff);
-
-            try
-            {
-                var LoggedUserId = User.GetLoggedInUserId<string>();
-                var SiteId = _globalVariable.SiteId;
-                var SiteData = await _siteService.GetById(SiteId);
-                var GetDateTime = _siteService.GetDateTime(SiteData.TimeZone);
-                var EmployeeId = _commonService.GetEmployeeIdByUserIdAndEmail(SiteId, LoggedUserId);
-
-                var entity = await _timeInTimeOutService.GetTimeInTimeOutById(id);
-                var breakList = entity == null
-                    ? new List<TimeInTimeOutBreakDetail>()
-                    : await _timeInTimeOutBreakDetailService.GetBreakInOutByTimeInOutId(entity.Id);
-
-                var refusal = TimeClockRules.RefuseBreakCancel(entity, EmployeeId, breakList, model?.CancelReason);
-                if (refusal != null)
-                    return BadRequest(refusal);
-
-                var openBreak = TimeClockRules.OpenBreakOf(breakList);
-                TimeClockRules.CancelBreak(openBreak, model.CancelReason);
-                openBreak.UpdatedById = LoggedUserId;
-                openBreak.UpdatedOnUtc = GetDateTime;
-                _timeInTimeOutBreakDetailService.UpdateTimeInTimeOutBreakDetail(openBreak);
-
-                return Ok(await BuildTimeClockStatus(SiteId, EmployeeId));
+                    return Ok(await BuildTimeClockStatus(SiteId, EmployeeId));
+                });
             }
             catch (Exception ex)
             {
@@ -683,8 +516,10 @@ namespace Vsky.Api.Controllers
         #endregion
 
         #region Time clock status
-        // The employee's latest session measured now, in the shape the dashboard card reads. Every time clock
-        // action answers with this, so the card never has to guess what the server did.
+        // The employee's attendance day measured now, in the shape the card reads: every session of the day
+        // (an employee may time in again after timing out; each time-in is a session of its own), the current
+        // one in front, and the day's totals. Every time clock action answers with this, so the card never has
+        // to guess what the server did, and a refresh or a new login shows exactly the same.
         [NonAction]
         private async Task<TimeClockStatusModel> BuildTimeClockStatus(string siteId, string employeeId)
         {
@@ -695,67 +530,91 @@ namespace Vsky.Api.Controllers
                 State = TimeClockState.NotStarted.ToString(),
                 HasEmployee = !string.IsNullOrEmpty(employeeId),
                 OnlyTimeInTimeOut = OnlyTimeInTimeOut,
-                LunchAllowanceSeconds = (int)TimeClockRules.LunchAllowance.TotalSeconds,
-                BreakStandardSeconds = (int)TimeClockRules.BreakStandard.TotalSeconds,
-                GatePassMaxSeconds = (int)TimeClockRules.GatePassMax.TotalSeconds,
+                BreakReasons = TimeClockRules.BreakReasons.ToList(),
                 ServerNowMs = ToUnixMs(nowUtc)
             };
 
             if (!status.HasEmployee)
                 return status;
 
-            var session = await _timeInTimeOutService.GetTimeInTimeOutByEmployeeId(siteId, employeeId);
-            if (session == null)
+            // The day shown: the open session's day while one is open (even past midnight), otherwise today.
+            var latest = await _timeInTimeOutService.GetTimeInTimeOutByEmployeeId(siteId, employeeId);
+            var day = TimeClockRules.AttendanceDay(latest, zone, nowUtc);
+            status.DayDateText = day.ToString("MM/dd/yyyy", CultureInfo.InvariantCulture);
+
+            // The timesheet that unlocks Time Out is the one of that day.
+            await AddTimesheet(status, siteId, employeeId, day);
+
+            // A site-local day can begin or end on a neighbouring UTC date, so those are read as well.
+            var nearby = await _timeInTimeOutService.GetTimeInTimeOutsByEmployeeBetween(siteId, employeeId, day.AddDays(-1), day.AddDays(1));
+            var sessions = TimeClockRules.SessionsOfDay(nearby, latest, day, zone);
+            if (sessions.Count == 0)
                 return status;
 
-            var breakList = await _timeInTimeOutBreakDetailService.GetBreakInOutByTimeInOutId(session.Id);
-            var summary = TimeClockRules.Summarize(session, breakList, nowUtc);
+            var breaksBySession = (await _timeInTimeOutBreakDetailService.GetBreaksByTimeInOutIds(sessions.Select(s => s.Id).ToList()))
+                .ToLookup(b => b.TimeInTimeOutId);
 
-            // A session timed out on an earlier day is not today's: the card starts the day empty.
-            if (summary.State == TimeClockState.NotStarted ||
-                (summary.TimeOutUtc != null && TimeClockRules.IsFromEarlierDay(ToSiteTime(summary.TimeOutUtc.Value, zone), ToSiteTime(nowUtc, zone))))
-                return status;
-
-            status.State = summary.State.ToString();
-            status.SessionId = session.Id;
-            status.IsOverdue = summary.IsOverdue;
-            status.TimeInMs = ToUnixMs(summary.TimeInUtc.Value);
-            status.TimeInDateText = DateText(summary.TimeInUtc.Value, zone);
-            status.TimeInText = ClockText(summary.TimeInUtc.Value, zone);
-            if (summary.TimeOutUtc != null)
+            var number = 0;
+            foreach (var session in sessions)
             {
-                status.TimeOutMs = ToUnixMs(summary.TimeOutUtc.Value);
-                status.TimeOutDateText = DateText(summary.TimeOutUtc.Value, zone);
-                status.TimeOutText = ClockText(summary.TimeOutUtc.Value, zone);
+                var summary = TimeClockRules.Summarize(session, breaksBySession[session.Id], nowUtc);
+                if (summary.State == TimeClockState.NotStarted)
+                    continue;
+
+                status.Sessions.Add(new TimeClockSessionModel
+                {
+                    Id = session.Id,
+                    Number = ++number,
+                    State = summary.State.ToString(),
+                    IsOpen = summary.TimeOutUtc == null,
+                    TimeInMs = ToUnixMs(summary.TimeInUtc.Value),
+                    TimeInText = ClockText(summary.TimeInUtc.Value, zone),
+                    TimeOutMs = summary.TimeOutUtc == null ? (long?)null : ToUnixMs(summary.TimeOutUtc.Value),
+                    TimeOutText = summary.TimeOutUtc == null ? null : ClockText(summary.TimeOutUtc.Value, zone),
+                    GrossSeconds = summary.GrossSeconds,
+                    BreakSeconds = summary.BreakSeconds,
+                    WorkedSeconds = summary.WorkedSeconds,
+                    BreakCount = summary.Breaks.Count,
+                    Breaks = summary.Breaks.Select(b => ToBreakModel(b, zone)).ToList()
+                });
+
+                // The current session is the last one: the open session, or the latest timed out.
+                status.State = summary.State.ToString();
+                status.SessionId = session.Id;
+                status.SessionNumber = number;
+                status.IsOverdue = summary.IsOverdue;
+                status.TimeInMs = ToUnixMs(summary.TimeInUtc.Value);
+                status.TimeInDateText = DateText(summary.TimeInUtc.Value, zone);
+                status.TimeInText = ClockText(summary.TimeInUtc.Value, zone);
+                status.TimeOutMs = summary.TimeOutUtc == null ? (long?)null : ToUnixMs(summary.TimeOutUtc.Value);
+                status.TimeOutDateText = summary.TimeOutUtc == null ? null : DateText(summary.TimeOutUtc.Value, zone);
+                status.TimeOutText = summary.TimeOutUtc == null ? null : ClockText(summary.TimeOutUtc.Value, zone);
+                status.GrossSeconds = summary.GrossSeconds;
+                status.BreakSeconds = summary.BreakSeconds;
+                status.WorkedSeconds = summary.WorkedSeconds;
+                status.GrossText = TimeClockRules.DurationText(summary.GrossSeconds);
+                status.BreakText = TimeClockRules.DurationText(summary.BreakSeconds);
+                status.WorkedText = TimeClockRules.DurationText(summary.WorkedSeconds);
+                status.BreakCount = summary.Breaks.Count;
+                status.TimeOutNote = summary.TimeOutUtc == null ? null : session.TimeOutNote;
+                status.Breaks = status.Sessions.Last().Breaks;
             }
 
-            status.GrossSeconds = summary.GrossSeconds;
-            status.BreakSeconds = summary.BreakSeconds;
-            status.WorkedSeconds = summary.WorkedSeconds;
-            status.LunchSeconds = summary.LunchSeconds;
-            status.DinnerSeconds = summary.DinnerSeconds;
-            status.LunchLogged = summary.LunchLogged;
-            status.DinnerLogged = summary.DinnerLogged;
+            // The day's totals: each session measured on its own, then added up.
+            status.SessionCount = status.Sessions.Count;
+            status.DayGrossSeconds = status.Sessions.Sum(s => s.GrossSeconds);
+            status.DayBreakSeconds = status.Sessions.Sum(s => s.BreakSeconds);
+            status.DayWorkedSeconds = status.Sessions.Sum(s => s.WorkedSeconds);
+            status.DayBreakCount = status.Sessions.Sum(s => s.BreakCount);
+            status.FirstTimeInText = status.Sessions.FirstOrDefault()?.TimeInText;
+            status.LastTimeOutText = status.Sessions.Any(s => s.IsOpen) ? null : status.Sessions.LastOrDefault()?.TimeOutText;
 
-            // One lunch and one dinner a day: a meal taken in an earlier session of today is today's meal.
-            var otherBreaks = (await GetDayBreaks(siteId, session, breakList)).Where(b => b.TimeInTimeOutId != session.Id).ToList();
-            status.LunchLogged = status.LunchLogged || TimeClockRules.IsMealLogged(otherBreaks, dinner: false);
-            status.DinnerLogged = status.DinnerLogged || TimeClockRules.IsMealLogged(otherBreaks, dinner: true);
-            status.LunchSeconds += TimeClockRules.MealSeconds(otherBreaks, dinner: false);
-            status.DinnerSeconds += TimeClockRules.MealSeconds(otherBreaks, dinner: true);
+            return status;
+        }
 
-            // The break standard and the gate pass limit are per day too. BreakSeconds stays everything taken
-            // off this session's working time (breaks and gate pass); these two split the day's total by kind.
-            status.GatePassSeconds = summary.GatePassSeconds + TimeClockRules.AwaySeconds(otherBreaks, gatePass: true, nowUtc);
-            status.BreakUsedSeconds = summary.BreakSeconds - summary.GatePassSeconds + TimeClockRules.AwaySeconds(otherBreaks, gatePass: false, nowUtc);
-            status.GrossText = TimeClockRules.DurationText(summary.GrossSeconds);
-            status.BreakText = TimeClockRules.DurationText(summary.BreakSeconds);
-            status.WorkedText = TimeClockRules.DurationText(summary.WorkedSeconds);
-            status.TimeOutNote = summary.TimeOutUtc == null ? null : session.TimeOutNote;
-
-            await AddTimesheetReminders(status, siteId, employeeId, summary.TimeInUtc.Value, zone);
-
-            status.Breaks = summary.Breaks.Select(b => new TimeClockBreakModel
+        private static TimeClockBreakModel ToBreakModel(TimeClockBreak b, TimeZoneInfo zone)
+        {
+            return new TimeClockBreakModel
             {
                 Id = b.Id,
                 Reason = b.Reason,
@@ -765,61 +624,29 @@ namespace Vsky.Api.Controllers
                 EndText = b.EndUtc == null ? null : ClockText(b.EndUtc.Value, zone),
                 Seconds = b.Seconds,
                 IsOpen = b.IsOpen,
-                IsCancelled = b.IsCancelled,
-                CancelReason = b.CancelReason,
-                IsLunch = b.IsLunch,
-                IsDinner = b.IsDinner,
-                IsGatePass = b.IsGatePass,
-                IsAddedLater = b.IsAddedLater
-            }).ToList();
-
-            return status;
+                ApproverById = b.ApproverById,
+                ApproverByName = b.ApproverByName
+            };
         }
 
-        // Reminders only: whether the timesheet of the session's day is filled (a timesheet with hours on
-        // it), and whether the one of the last day worked before it is. Nothing here stops a time-in or a time-out.
-        private async Task AddTimesheetReminders(TimeClockStatusModel status, string siteId, string employeeId, DateTime timeInUtc, TimeZoneInfo zone)
+        // Whether the timesheet of the session's day (site-local date of its time-in) is filled: a timesheet
+        // with at least one line carrying hours, the same test the rest of the application uses.
+        [NonAction]
+        private async Task<bool> IsTimesheetFilled(string siteId, string employeeId, TimeInTimeOut session)
         {
-            var day = ToSiteTime(timeInUtc, zone).Date;
-            // Only the days a timesheet can still be created for: this week and last.
-            var windowStart = TimeClockRules.TimesheetWindowStart(day);
-
-            // Two reads cover them: the days worked and the days with a filled timesheet.
-            var sessions = await _timeInTimeOutService.GetTimeInTimeOutsByEmployeeBetween(siteId, employeeId, windowStart.AddDays(-1), day.AddDays(1));
-            var filled = await _timesheetService.GetFilledTimesheetDates(siteId, employeeId, windowStart, day);
-
-            status.TimesheetDateText = day.ToString("MM/dd/yyyy", CultureInfo.InvariantCulture);
-            status.TimesheetMissing = !filled.Contains(day);
-
-            status.PendingTimesheets = TimeClockRules.DaysWithoutTimesheet(sessions, filled, windowStart, day, zone)
-                .Select(d => new TimeClockPendingDayModel
-                {
-                    DayText = d.ToString("ddd", CultureInfo.InvariantCulture),
-                    DateText = d.ToString("MM/dd/yyyy", CultureInfo.InvariantCulture)
-                })
-                .ToList();
-        }
-
-        // The breaks of the whole day the session belongs to: its own, plus those of the employee's other
-        // sessions timed in on the same site-local date ("Time In Again" makes a second session).
-        private async Task<List<TimeInTimeOutBreakDetail>> GetDayBreaks(string siteId, TimeInTimeOut session, List<TimeInTimeOutBreakDetail> sessionBreaks)
-        {
-            var dayBreaks = new List<TimeInTimeOutBreakDetail>(sessionBreaks ?? new List<TimeInTimeOutBreakDetail>());
             var timeInUtc = TimeClockRules.TimeInUtcOf(session);
-            if (timeInUtc == null || string.IsNullOrEmpty(session.EmployeeId))
-                return dayBreaks;
+            if (timeInUtc == null) return false;
+            return await _timesheetService.HasTimesheetForDate(siteId, employeeId, ToSiteTime(timeInUtc.Value, GetSiteTimeZone()).Date);
+        }
 
-            // The site-local day can begin or end on a neighbouring UTC date, so those are read as well.
-            var zone = GetSiteTimeZone();
-            var nearby = await _timeInTimeOutService.GetTimeInTimeOutsByEmployeeBetween(
-                siteId, session.EmployeeId, timeInUtc.Value.Date.AddDays(-1), timeInUtc.Value.Date.AddDays(1));
-            var otherIds = nearby
-                .Where(other => other.Id != session.Id && TimeClockRules.IsSameDay(session, other, zone))
-                .Select(other => other.Id)
-                .ToList();
-
-            dayBreaks.AddRange(await _timeInTimeOutBreakDetailService.GetBreaksByTimeInOutIds(otherIds));
-            return dayBreaks;
+        // The day's timesheet as the card shows it: filled or not, and its hours.
+        private async Task AddTimesheet(TimeClockStatusModel status, string siteId, string employeeId, DateTime day)
+        {
+            status.TimesheetDate = day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            status.TimesheetDateText = day.ToString("MM/dd/yyyy", CultureInfo.InvariantCulture);
+            status.TimesheetFilled = await _timesheetService.HasTimesheetForDate(siteId, employeeId, day);
+            status.TimesheetHours = await _timesheetService.GetTimesheetHoursForDate(siteId, employeeId, day);
+            status.TimesheetHoursText = HoursConverter.ConvertDecimalHoursToTime(status.TimesheetHours);
         }
 
         // The site's time zone, the same way the date and time converters of the API read it.
@@ -838,7 +665,7 @@ namespace Vsky.Api.Controllers
 
         private static DateTime ToSiteTime(DateTime utc, TimeZoneInfo zone)
         {
-            return TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), zone);
+            return TimeClockRules.ToLocal(utc, zone);
         }
 
         private static long ToUnixMs(DateTime utc)
