@@ -102,6 +102,8 @@ namespace Vsky.Services.EmployeeLeaves
         #region GetAllEmployeeLeaves
         //Task<HashSet<DateTime>> GetAllOfficeLeaves(string siteId, DateTime startDate, DateTime endDate);
         Task<List<EmployeeLeave>> GetAllEmployeeLeaves(string employeeId);
+        Task<EmployeeLeaveCalendarDates> GetEmployeeLeaveCalendarDates(string employeeId);
+        Task<List<EmployeeLeave>> GetActiveLeavesInRange(string employeeId, DateTime fromDate, DateTime toDate);
         Task<List<EmployeeLeave>> GetEmployeeLeavesThatIncludeDates(string employeeId, List<DateTime> targetDates, string id = null);
         Task<List<DateTime>> GetEmployeeApprovedLeaveDates(
             string employeeId,

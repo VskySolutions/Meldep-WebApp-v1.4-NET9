@@ -42,7 +42,7 @@ export default {
   },
   // Allowed only once every break is ended and the day's timesheet is filled; the server checks both.
   // note: an optional message saved with the session.
-  timeOut (id, { note = "" } = {}) {
+  timeOut (id, { note = null } = {}) {
     return http.put(`/time-in-time-out/${id}`, { note }, SILENT).then(response => response.data);
   },
   // breakReason: "Commute Break", "Walking Break", "Personal Break" or "Other" (with otherReason).

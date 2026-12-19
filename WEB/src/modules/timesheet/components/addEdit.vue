@@ -18,7 +18,7 @@
                         v-model="model.timesheetDateStr"
                         label="Timesheet Date"
                         :readonly="true"
-                        :dateOptions="(date) => getTimesheetAllowedDateRange(date, true, 1)"
+                        :dateOptions="(date) => getTimesheetAllowedDateRange(date, true, 4)"
                         :error="v$.timesheetDateStr.$error"
                         :error-message="v$.timesheetDateStr.$errors[0]?.$message"
                         :onBlur="() => v$.timesheetDateStr.$touch()"

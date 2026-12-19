@@ -47,3 +47,18 @@ public class SandwichLeaveResult
     public DateTime? SeriesEnd { get; set; }
     public decimal TotalDays { get; set; }
 }
+
+// Active leave dates of one employee for the Apply Leave calendar, read in one query.
+public class EmployeeLeaveCalendarDates
+{
+    // One entry per day of each full-day leave (same as GetAllEmployeeLeaves).
+    public List<DateTime> FullDayDates { get; set; } = new();
+    // Half-day leaves: date and the half taken ("1st Half" / "2nd Half").
+    public List<EmployeeHalfDayLeaveDate> HalfDayLeaves { get; set; } = new();
+}
+
+public class EmployeeHalfDayLeaveDate
+{
+    public DateTime Date { get; set; }
+    public string HalfDayType { get; set; }
+}

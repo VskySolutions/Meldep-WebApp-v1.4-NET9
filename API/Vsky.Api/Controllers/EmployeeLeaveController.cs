@@ -309,9 +309,13 @@ namespace Vsky.Api.Controllers
             var leaveEvents = await _leaveScheduleService.GetAllLeaveEvents(SiteId, null, null);
             var officeLeaveDates = leaveEvents.Select(x => x.Date.Value.ToString("yyyy/MM/dd")).ToList();
 
-            var employeeLeavesDates = await _employeeLeaveService.GetAllEmployeeLeaves(employeeId);
-            var employeeLeaveFormattedDates = employeeLeavesDates.Select(x => x.FromDate.ToString("yyyy/MM/dd")).ToList();
+            // One query gives both the full-day dates (as before) and the half-day dates.
+            var employeeLeavesDates = await _employeeLeaveService.GetEmployeeLeaveCalendarDates(employeeId);
+            var employeeLeaveFormattedDates = employeeLeavesDates.FullDayDates.Select(x => x.ToString("yyyy/MM/dd")).ToList();
             var employeeLeaveExcludingOfficeHolidays = employeeLeaveFormattedDates.Except(officeLeaveDates).ToList();
+            var employeeHalfDayLeaves = employeeLeavesDates.HalfDayLeaves
+                .Select(x => new HalfDayLeaveDateModel { Date = x.Date.ToString("yyyy/MM/dd"), HalfDayType = x.HalfDayType })
+                .ToList();
 
             // Return leave balance ensuring it doesn't go negative
             // Create the response object
@@ -322,7 +326,8 @@ namespace Vsky.Api.Controllers
                 SickLeaves = totalUsedSickLeaves.ToString().Replace(".00", " ") + "/" + sickLeaves.ToString().Replace(".00", " "),
                 LeaveBalance = leaveBalance > 0 ? leaveBalance : 0,
                 OfficeLeaves = officeLeaveDates,
-                EmployeeLeaves = employeeLeaveExcludingOfficeHolidays
+                EmployeeLeaves = employeeLeaveExcludingOfficeHolidays,
+                EmployeeHalfDayLeaves = employeeHalfDayLeaves
             };
             return response;
         }
@@ -441,6 +446,11 @@ namespace Vsky.Api.Controllers
                     //var employeeId = _commonService.GetEmployeeIdByUserId(SiteId, LoggedUserId);
                     var employeeId = _commonService.GetEmployeeIdByUserIdAndEmail(SiteId, LoggedUserId);
                     entity.EmployeeId = employeeId;
+
+                    // Block a leave that overlaps an active leave already on file (half-day aware).
+                    var overlapError = await GetLeaveOverlapError(employeeId, model);
+                    if (overlapError != null)
+                        return BadRequest(new BadRequestError(overlapError));
 
                     var employeeDetails = await _employeeService.GetEmployeeDetailsById(employeeId);
                     var currentYear = model.Year > 0 ? model.Year : DateTime.UtcNow.Year;
@@ -980,6 +990,57 @@ namespace Vsky.Api.Controllers
 
             return dates;
         }
+        // Returns an error message when the requested leave overlaps an active leave already on file
+        // (Declined, Cancelled and deleted leaves are ignored), or null when it may be applied.
+        //  - Half-day request: allowed only beside the other half of a half-day leave on that date.
+        //  - Full-day request: blocked by any overlapping leave. A sandwich series is extended through
+        //    existing full-day leaves on purpose (IsSandwichLeave), so for it only half-day leaves block.
+        private async Task<string> GetLeaveOverlapError(string employeeId, EmployeeLeaveModel model)
+        {
+            var culture = System.Globalization.CultureInfo.InvariantCulture;
+            var style = System.Globalization.DateTimeStyles.None;
+            if (!DateTime.TryParseExact(model.FromDateStr, "MM/dd/yyyy", culture, style, out var fromDate))
+                return null;
+            if (!DateTime.TryParseExact(model.ToDateStr, "MM/dd/yyyy", culture, style, out var toDate) || toDate < fromDate)
+                toDate = fromDate;
+
+            var existingLeaves = await _employeeLeaveService.GetActiveLeavesInRange(employeeId, fromDate, model.IsHalfDay ? fromDate : toDate);
+            if (existingLeaves.Count == 0)
+                return null;
+
+            var requestedHalf = model.HalfDay ? "1st Half" : "2nd Half";
+
+            foreach (var existing in existingLeaves.OrderBy(x => x.FromDate))
+            {
+                var existingIsHalfDay = existing.IsHalfDay || existing.NoofLeaves == 0.5m;
+                var date = (existing.FromDate.Date > fromDate.Date ? existing.FromDate : fromDate).ToString("MM/dd/yyyy");
+
+                if (model.IsHalfDay)
+                {
+                    if (!existingIsHalfDay)
+                        return $"A full-day leave already exists on {date}.";
+
+                    if (string.IsNullOrWhiteSpace(existing.HalfDayType) || existing.HalfDayType == requestedHalf)
+                        return $"A {requestedHalf} leave already exists on {date}.";
+
+                    continue; // the other half of the day is still available
+                }
+
+                if (existingIsHalfDay)
+                {
+                    var otherHalf = existing.HalfDayType == "1st Half" ? "2nd Half" : existing.HalfDayType == "2nd Half" ? "1st Half" : null;
+                    return otherHalf != null
+                        ? $"A {existing.HalfDayType} leave already exists on {date}. You can apply only for the {otherHalf} on this date."
+                        : $"A half-day leave already exists on {date}.";
+                }
+
+                if (!model.IsSandwich)
+                    return $"A leave already exists on {date}. Overlapping leave is not allowed.";
+            }
+
+            return null;
+        }
+
         private async Task AdjustLeaveBalanceOnStatusChange(EmployeeLeave entity)
         {
             //try

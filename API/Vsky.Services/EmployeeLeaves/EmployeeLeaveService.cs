@@ -822,6 +822,75 @@ namespace Vsky.Services.EmployeeLeaves
         }
         #endregion
 
+        #region GetEmployeeLeaveCalendarDates
+        // Reads the employee's active leaves once and splits them into full-day dates (the same
+        // dates GetAllEmployeeLeaves returns) and half-day dates with the half taken.
+        public async Task<EmployeeLeaveCalendarDates> GetEmployeeLeaveCalendarDates(string employeeId)
+        {
+            var leaves = await _employeeLeaveRepository
+                .TableNoTracking
+                .Where(x =>
+                    !x.Deleted &&
+                    x.EmployeeId == employeeId &&
+                    x.LeaveStatuses != null &&
+                    x.LeaveStatuses.DropDownValue != "Decline" &&
+                    x.LeaveStatuses.DropDownValue != "Cancelled")
+                .Select(x => new { x.FromDate, x.ToDate, x.NoofLeaves, x.HalfDayType })
+                .ToListAsync();
+
+            var result = new EmployeeLeaveCalendarDates();
+
+            foreach (var leave in leaves)
+            {
+                if (leave.NoofLeaves == 0.5m)
+                {
+                    result.HalfDayLeaves.Add(new EmployeeHalfDayLeaveDate
+                    {
+                        Date = leave.FromDate.Date,
+                        HalfDayType = leave.HalfDayType
+                    });
+                    continue;
+                }
+
+                for (var date = leave.FromDate.Date; date <= leave.ToDate.Date; date = date.AddDays(1))
+                    result.FullDayDates.Add(date);
+            }
+
+            result.FullDayDates.Sort();
+            return result;
+        }
+        #endregion
+
+        #region GetActiveLeavesInRange
+        // Active (not deleted, declined or cancelled) leaves of the employee whose dates overlap the range.
+        public async Task<List<EmployeeLeave>> GetActiveLeavesInRange(string employeeId, DateTime fromDate, DateTime toDate)
+        {
+            var from = fromDate.Date;
+            var to = toDate.Date;
+
+            return await _employeeLeaveRepository
+                .TableNoTracking
+                .Where(x =>
+                    !x.Deleted &&
+                    x.EmployeeId == employeeId &&
+                    x.LeaveStatuses != null &&
+                    x.LeaveStatuses.DropDownValue != "Decline" &&
+                    x.LeaveStatuses.DropDownValue != "Cancelled" &&
+                    x.FromDate.Date <= to &&
+                    x.ToDate.Date >= from)
+                .Select(x => new EmployeeLeave
+                {
+                    Id = x.Id,
+                    FromDate = x.FromDate,
+                    ToDate = x.ToDate,
+                    NoofLeaves = x.NoofLeaves,
+                    IsHalfDay = x.IsHalfDay,
+                    HalfDayType = x.HalfDayType
+                })
+                .ToListAsync();
+        }
+        #endregion
+
         #region GetEmployeeLeavesThatIncludeDates
         /// GetEmployeeLeavesThatIncludeDates
         /// Returns all employee leave entries whose date range includes

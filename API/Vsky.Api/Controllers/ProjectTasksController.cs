@@ -1289,7 +1289,7 @@ namespace Vsky.Api.Controllers
                     if (entity == null)
                         return BadRequest(new BadRequestError("No project task found with the specified id."));
 
-                    var exists = await _taskService.GetProjectTaskByName(model.Name, model.ProjectId, model.RequirementId, id);
+                    var exists = await _taskService.GetProjectTaskByName(model.Name, model.ProjectId, model.ProjectModuleId, model.RequirementId, id);
                     if (exists != null)
                         return BadRequest(new BadRequestError("Task name already exists, try with another."));
 
@@ -2152,7 +2152,7 @@ namespace Vsky.Api.Controllers
                     var SiteData = await _siteService.GetById(SiteId);
                     var GetDateTime = _siteService.GetDateTime(SiteData.TimeZone);
 
-                    var exists = _taskService.GetProjectTaskByName(model.Name, model.ProjectId, model.RequirementId, id);
+                    var exists = _taskService.GetProjectTaskByName(model.Name, model.ProjectId, model.ProjectModuleId, model.RequirementId, id);
                     if (exists != null)
                         return BadRequest(new BadRequestError("Task name already exists, try with another."));
 

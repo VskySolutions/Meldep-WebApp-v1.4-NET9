@@ -682,7 +682,7 @@ const getTimesheets = async ({ pagination: p }) => {
 
   const payload = {
     thisWeek: true,
-    lastNumberOfWeeks: 1,
+    lastNumberOfWeeks: 4,
     page,
     pageSize: rowsPerPage,
     sortBy,

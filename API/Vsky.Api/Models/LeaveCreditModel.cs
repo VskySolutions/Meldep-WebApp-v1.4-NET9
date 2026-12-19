@@ -48,6 +48,14 @@ namespace Vsky.Api.Models
         public decimal LeaveBalance { get; set; }
         public List<string> OfficeLeaves { get; set; }
         public List<string> EmployeeLeaves { get; set; }
+        // Half-day leaves (date as yyyy/MM/dd and the half taken), for the Apply Leave calendar.
+        public List<HalfDayLeaveDateModel> EmployeeHalfDayLeaves { get; set; }
+    }
+
+    public class HalfDayLeaveDateModel
+    {
+        public string Date { get; set; }
+        public string HalfDayType { get; set; }
     }
 
     public record LeaveCreditListModel : BasePagedListModel<LeaveCreditModel>

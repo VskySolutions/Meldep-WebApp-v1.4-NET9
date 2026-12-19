@@ -109,7 +109,7 @@
                               :events="allEvents"
                               :event-color="eventColors"
                               @navigation="onNavigate"
-                              @update:model-value="() => { $refs.fromDateProxy.hide(); calculateTotalLeaveDays(); calculateHalfDayLeave(); checkLeaveStatus(model.fromDateStr, model.toDateStr); }"
+                              @update:model-value="() => { $refs.fromDateProxy.hide(); applyTakenHalfDay(); calculateTotalLeaveDays(); calculateHalfDayLeave(); checkLeaveStatus(model.fromDateStr, model.toDateStr); }"
                             />
                           </q-popup-proxy>
                         </q-icon>
@@ -118,10 +118,10 @@
                   </div>
                 </div>
                 <div class="col-12 col-md-6 col-lg-3">
-                  <q-checkbox v-model="model.isHalfDay" label="Half Day" :dense="true" class="q-mt-md q-mb-sm" @click="calculateHalfDayLeave" />
+                  <q-checkbox v-model="model.isHalfDay" label="Half Day" :dense="true" class="q-mt-md q-mb-sm" :disable="model.isHalfDay && !!takenHalvesOnFromDate" @click="calculateHalfDayLeave" />
                   <div v-if="model.isHalfDay" class="col-lg-3 q-gutter-sm">
-                    <q-radio v-model="model.halfDay" dense :val="true" label="1st Half" />
-                    <q-radio v-model="model.halfDay" dense :val="false" label="2nd Half" />
+                    <q-radio v-model="model.halfDay" dense :val="true" label="1st Half" :disable="!!takenHalvesOnFromDate?.has('1st Half')" />
+                    <q-radio v-model="model.halfDay" dense :val="false" label="2nd Half" :disable="!!takenHalvesOnFromDate?.has('2nd Half')" />
                   </div>
                 </div>
                 <div class="col-12 col-md-6 col-lg-3">
@@ -313,6 +313,57 @@ const eventColors = (date) => {
   }
 };
 
+// -------------------------------------------------------------------------------------------------------
+// Existing-leave date restrictions (built once per data load; calendar lookups are O(1))
+// -------------------------------------------------------------------------------------------------------
+const HALVES = ["1st Half", "2nd Half"];
+
+// "YYYY/MM/DD" -> Set of halves already taken on that date (an old record with no half counts as both)
+const halfDayLeaveMap = computed(() => {
+  const map = new Map();
+  for (const leave of empModel.value.employeeHalfDayLeaves || []) {
+    const taken = map.get(leave.date) || new Set();
+    if (HALVES.includes(leave.halfDayType)) {
+      taken.add(leave.halfDayType);
+    } else {
+      HALVES.forEach(h => taken.add(h));
+    }
+    map.set(leave.date, taken);
+  }
+  return map;
+});
+
+// Both halves of the date are already taken
+const isDateFullyBooked = (date) => halfDayLeaveMap.value.get(date)?.size === HALVES.length;
+
+// All dates with an existing leave (full or half day), sorted
+const bookedLeaveDates = computed(() =>
+  [...new Set([...(empModel.value.employeeLeaves || []), ...halfDayLeaveMap.value.keys()])].sort()
+);
+
+// "MM/DD/YYYY" -> "YYYY/MM/DD", the q-date format, which also sorts as text
+const toCalendarDate = (value) => {
+  const [month, day, year] = (value || "").split("/");
+  return year && month && day ? `${year}/${month}/${day}` : "";
+};
+
+// First booked date after the start date: a full-day range must end before it
+const nextBookedDateAfterFrom = computed(() => {
+  const from = toCalendarDate(model.value.fromDateStr);
+  return from ? bookedLeaveDates.value.find(d => d > from) : undefined;
+});
+
+// Halves already taken on the selected start date (null when none)
+const takenHalvesOnFromDate = computed(() => halfDayLeaveMap.value.get(toCalendarDate(model.value.fromDateStr)) || null);
+
+// A start date with one half already taken allows only the remaining half-day
+function applyTakenHalfDay () {
+  const taken = takenHalvesOnFromDate.value;
+  if (!taken) return;
+  model.value.isHalfDay = true;
+  model.value.halfDay = !taken.has("1st Half"); // true = 1st Half
+}
+
 const getEmployeeLeaveBalance = (year) => {
   const selectedYear = year || 0;
   leaveService.getLeaveBalanceDeatilsByEmployeeId(null, selectedYear).then((resp) => {
@@ -352,6 +403,11 @@ const disableBeforeRoleStartDate = (date) => {
   if (empModel.value.officeLeaves && empModel.value.officeLeaves.length > 0) {
     if (empModel.value.officeLeaves.includes(date)) return false; // disable
   }
+
+  // A full-day range cannot include a half-day leave date or reach past the next existing leave
+  if (halfDayLeaveMap.value.has(date)) return false;
+  if (nextBookedDateAfterFrom.value && date >= nextBookedDateAfterFrom.value) return false;
+
   // If leave credit for this year is not found → disable full calendar
   if (!leaveCreditFound.value[yr]) return false;
 
@@ -434,6 +490,9 @@ const dateOptions = (date) => {
   // Disable dates in officeLeaves
   if (empModel.value.officeLeaves?.includes(date)) return false;
   // if (empModel.value.employeeLeaves?.includes(date)) return false;
+
+  // Disable dates where both halves are already taken
+  if (isDateFullyBooked(date)) return false;
 
   const yr = current.getFullYear();
   // If leave credit for this year is not found → disable full calendar
@@ -589,7 +648,8 @@ const onSubmit = async () => {
     }
   } catch (error) {
     console.error("Error in submitting:", error);
-    notifyError({ message: "An error occurred while saving." });
+    // A server response is already shown by the http interceptor (e.g. an overlapping-leave message)
+    if (!error?.response) notifyError({ message: "An error occurred while saving." });
   } finally {
     processing.value = true;
     setTimeout(() => {

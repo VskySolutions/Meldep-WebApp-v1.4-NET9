@@ -122,7 +122,7 @@ namespace Vsky.Api.Models
     /// <summary>What a time-out may carry: an optional note.</summary>
     public class TimeClockTimeOutModel
     {
-        public string Note { get; set; }
+        public string? Note { get; set; }
     }
 
     /// <summary>
