@@ -677,7 +677,7 @@
                 <q-btn v-can
                   icon="o_add"
                   label="Break"
-                  class="bg-indigo-11 text-dark q-ml-sm"
+                  class="bg-indigo-11 text-dark q-ml-sm hidden"
                   no-caps
                   @click="onAddBreak()"
                 >
