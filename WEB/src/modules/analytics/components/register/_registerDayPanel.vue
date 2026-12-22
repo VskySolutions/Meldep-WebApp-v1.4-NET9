@@ -84,8 +84,8 @@
           <q-tr class="tsr-day__total">
             <q-td v-for="col in scope.cols" :key="col.name" :class="col.align === 'right' ? 'text-right' : 'text-left'">
               <template v-if="col.name === 'project'">Total</template>
-              <template v-else-if="col.name === 'hours'">{{ fmtHours(lineTotals.hours) }}</template>
-              <template v-else-if="col.name === 'billableHours'">{{ fmtHours(lineTotals.billable) }}</template>
+              <template v-else-if="col.name === 'hours'">{{ fmtHoursAsTime(lineTotals.hours) }}</template>
+              <template v-else-if="col.name === 'billableHours'">{{ fmtHoursAsTime(lineTotals.billable) }}</template>
             </q-td>
           </q-tr>
         </template>
@@ -113,7 +113,7 @@ import AppSidePanel from "components/common/AppSidePanel.vue";
 import AppEmptyState from "components/common/AppEmptyState.vue";
 import AppDataTable from "components/common/AppDataTable.vue";
 import analyticsService from "modules/analytics/analytics.service";
-import { stateOf, fmtHours, fmtLate, isHalfDay, explainCell, shiftOf } from "modules/analytics/utils/registerStates";
+import { stateOf, fmtHours, fmtHoursAsTime, fmtLate, isHalfDay, explainCell, shiftOf } from "modules/analytics/utils/registerStates";
 import { formatAppDate, formatDayLabel, formatLocalMinute } from "modules/analytics/composables/useDateRangePresets";
 
 const props = defineProps({
@@ -189,8 +189,8 @@ const lineRows = computed(() => (detail.value?.lines || []).map((line, index) =>
 const lineColumns = [
   { name: "project", label: "Project / Module", field: "project", align: "left", sortable: true },
   { name: "task", label: "Task / Activity", field: "task", align: "left", sortable: true },
-  { name: "hours", label: "Hours", field: "hours", align: "right", sortable: true, format: (v) => fmtHours(v) },
-  { name: "billableHours", label: "Billable Hours", field: "billableHours", align: "right", sortable: true, format: (v) => fmtHours(v) },
+  { name: "hours", label: "Hours", field: "hours", align: "right", sortable: true, format: (v) => fmtHoursAsTime(v) },
+  { name: "billableHours", label: "Billable Hours", field: "billableHours", align: "right", sortable: true, format: (v) => fmtHoursAsTime(v) },
   { name: "enteredAt", label: "Entered at", field: "enteredAt", align: "left", sortable: true }
 ];
 
@@ -199,10 +199,28 @@ const lineColumns = [
 const linePagination = { rowsPerPage: 0, sortBy: "enteredAt", descending: false, rowsNumber: undefined };
 
 // Footer of the lines table: the day's hours and billable hours added up.
-const lineTotals = computed(() => (detail.value?.lines || []).reduce(
-  (sum, line) => ({ hours: sum.hours + Number(line.hours || 0), billable: sum.billable + Number(line.billableHours || 0) }),
-  { hours: 0, billable: 0 }
-));
+// const lineTotals = computed(() => (detail.value?.lines || []).reduce(
+//   (sum, line) => ({ hours: sum.hours + Number(line.hours || 0), billable: sum.billable + Number(line.billableHours || 0) }),
+//   { hours: 0, billable: 0 }
+// ));
+const lineTotals = computed(() => {
+  const lines = detail.value?.lines || [];
+
+  const totalMinutes = lines.reduce(
+    (sum, line) => sum + Math.round(Number(line.hours || 0) * 60),
+    0
+  );
+
+  const billableMinutes = lines.reduce(
+    (sum, line) => sum + Math.round(Number(line.billableHours || 0) * 60),
+    0
+  );
+
+  return {
+    hours: totalMinutes / 60,
+    billable: billableMinutes / 60
+  };
+});
 
 async function load () {
   const { row: r, day: d } = props.payload;

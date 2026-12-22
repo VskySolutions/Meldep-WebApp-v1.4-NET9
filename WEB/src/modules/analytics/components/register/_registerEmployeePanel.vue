@@ -105,8 +105,8 @@
           <q-tr class="tsr-emp-panel__total">
             <q-td v-for="col in scope.cols" :key="col.name" :class="col.align === 'right' ? 'text-right' : 'text-left'">
               <template v-if="col.name === 'date'">Total</template>
-              <template v-else-if="col.name === 'hours'">{{ fmtHours(lineTotals.hours) }}</template>
-              <template v-else-if="col.name === 'billableHours'">{{ fmtHours(lineTotals.billable) }}</template>
+              <template v-else-if="col.name === 'hours'">{{ fmtHoursAsTime(lineTotals.hours) }}</template>
+              <template v-else-if="col.name === 'billableHours'">{{ fmtHoursAsTime(lineTotals.billable) }}</template>
             </q-td>
           </q-tr>
         </template>
@@ -128,7 +128,7 @@ import AppFieldLabel from "components/common/AppFieldLabel.vue";
 import RegisterWeekPicker from "modules/analytics/components/register/_registerWeekPicker.vue";
 import analyticsService from "modules/analytics/analytics.service";
 import { exportCsv } from "composables/useCsvExport";
-import { STATES, fmtHours } from "modules/analytics/utils/registerStates";
+import { STATES, fmtHours, fmtHoursAsTime } from "modules/analytics/utils/registerStates";
 import {
   todayIso,
   sundayOf,
@@ -181,7 +181,7 @@ const facts = computed(() => {
     { label: "Employment type", value: r.employmentType || "—" },
     { label: "Shift", value: r.shift ? (r.shiftAssigned ? r.shift : `${r.shift} (none assigned, default used)`) : "—" },
     { label: "Joined", value: r.joiningDate ? formatAppDate(r.joiningDate) : "—" },
-    { label: "Logged", value: `${fmtHours(t.loggedHours)} of ${fmtHours(t.expectedHours)} h expected` }
+    { label: "Logged", value: `${fmtHoursAsTime(t.loggedHours)} of ${fmtHoursAsTime(t.expectedHours)} h expected` }
   ];
 });
 
@@ -189,7 +189,7 @@ const tiles = computed(() => {
   const t = row.value.totals || {};
   const pct = (n) => (t.expectedDays ? `${Math.round((n / t.expectedDays) * 100)}% of expected days` : "");
   return [
-    { key: "expected", label: "Expected days", value: t.expectedDays || 0, caption: `${fmtHours(t.loggedHours)} h logged`, icon: "o_event_available", colour: "#647a82", hint: "Working days expected in this range, once holidays and full-day leaves are taken out." },
+    { key: "expected", label: "Expected days", value: t.expectedDays || 0, caption: `${fmtHoursAsTime(t.loggedHours)} h logged`, icon: "o_event_available", colour: "#647a82", hint: "Working days expected in this range, once holidays and full-day leaves are taken out." },
     { key: "OnTime", label: STATES.OnTime.label, value: t.onTime || 0, caption: pct(t.onTime || 0), icon: STATES.OnTime.icon, colour: STATES.OnTime.colour, hint: STATES.OnTime.description },
     { key: "Delayed", label: STATES.Delayed.label, value: t.delayed || 0, caption: pct(t.delayed || 0), icon: STATES.Delayed.icon, colour: STATES.Delayed.colour, hint: STATES.Delayed.description },
     { key: "Partial", label: STATES.Partial.label, value: t.partial || 0, caption: pct(t.partial || 0), icon: STATES.Partial.icon, colour: STATES.Partial.colour, hint: STATES.Partial.description },
@@ -210,8 +210,8 @@ const lineColumns = [
   { name: "date", label: "Date", field: "date", align: "left", sortable: true },
   { name: "project", label: "Project / Module", field: "project", align: "left", sortable: true },
   { name: "task", label: "Task / Activity", field: "task", align: "left", sortable: true },
-  { name: "hours", label: "Hours", field: "hours", align: "right", sortable: true, format: (v) => fmtHours(v) },
-  { name: "billableHours", label: "Billable Hours", field: "billableHours", align: "right", sortable: true, format: (v) => fmtHours(v) },
+  { name: "hours", label: "Hours", field: "hours", align: "right", sortable: true, format: (v) => fmtHoursAsTime(v) },
+  { name: "billableHours", label: "Billable Hours", field: "billableHours", align: "right", sortable: true, format: (v) => fmtHoursAsTime(v) },
   { name: "enteredAt", label: "Entered at", field: "enteredAt", align: "left", sortable: true }
 ];
 
@@ -219,10 +219,24 @@ const lineColumns = [
 // the table as server-paged and never sorts locally.
 const linePagination = { rowsPerPage: 0, sortBy: "date", descending: true, rowsNumber: undefined };
 
-const lineTotals = computed(() => (detail.value?.lines || []).reduce(
-  (sum, line) => ({ hours: sum.hours + Number(line.hours || 0), billable: sum.billable + Number(line.billableHours || 0) }),
-  { hours: 0, billable: 0 }
-));
+const lineTotals = computed(() => {
+  const lines = detail.value?.lines || [];
+
+  const totalMinutes = lines.reduce(
+    (sum, line) => sum + Math.round(Number(line.hours || 0) * 60),
+    0
+  );
+
+  const billableMinutes = lines.reduce(
+    (sum, line) => sum + Math.round(Number(line.billableHours || 0) * 60),
+    0
+  );
+
+  return {
+    hours: totalMinutes / 60,
+    billable: billableMinutes / 60
+  };
+});
 
 function exportLines () {
   const r = row.value;

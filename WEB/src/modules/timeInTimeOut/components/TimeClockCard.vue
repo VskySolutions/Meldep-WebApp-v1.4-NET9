@@ -44,19 +44,19 @@
           <q-banner v-if="status.isOverdue" dense rounded class="time-clock__msg time-clock__msg--warning q-mb-md">
             <template #avatar><q-icon name="o_warning" /></template>
             You have been timed in since {{ status.timeInDateText }} {{ status.timeInText }}, so the time-out looks
-            missed. A session counts at most 24 hours.
+            missed. Working hours count at most 24 hours from a Time In.
           </q-banner>
 
           <div class="time-clock__body">
             <div class="time-clock__hero">
-              <div class="record-label">{{ status.sessionCount > 1 ? "Net Working Hours (All Sessions)" : "Working Hours" }}</div>
-              <div class="time-clock__timer" role="timer" :aria-label="`Working hours today ${clock(live.dayWorked)}`">
-                {{ clock(live.dayWorked) }}
+              <div class="record-label">Working Hours</div>
+              <div class="time-clock__timer" role="timer" :aria-label="`Working hours ${clock(live.worked)}`">
+                {{ clock(live.worked) }}
               </div>
               <div class="time-clock__hint">{{ heroHint }}</div>
               <q-tooltip anchor="top middle" self="bottom middle" :delay="300" max-width="280px">
-                Today's net working hours, all sessions added up. For each session: Total session − Total break, with
-                breaks measured from when you start them to when you end them.
+                Net working hours from your latest Time In to its Time Out (or to now), minus your breaks. Breaks are
+                measured from when you start them to when you end them.
               </q-tooltip>
             </div>
 
@@ -65,17 +65,15 @@
                 <div class="record-label">Time In</div>
                 <div class="time-clock__value">{{ status.timeInText || "—" }}</div>
                 <div v-if="showTimeInDate" class="time-clock__hint">{{ status.timeInDateText }}</div>
-                <div v-else-if="status.sessionCount > 1" class="time-clock__hint">Session {{ status.sessionNumber }}</div>
               </div>
               <div class="time-clock__stat">
                 <div class="record-label">Time Out</div>
                 <div class="time-clock__value">{{ status.timeOutText || "—" }}</div>
                 <div v-if="showTimeOutDate" class="time-clock__hint">{{ status.timeOutDateText }}</div>
-                <div v-else-if="status.sessionCount > 1" class="time-clock__hint">Session {{ status.sessionNumber }}</div>
               </div>
               <div v-if="!breaksOff" class="time-clock__stat">
                 <div class="record-label">Break</div>
-                <div class="time-clock__value">{{ clock(live.dayBreak) }}</div>
+                <div class="time-clock__value">{{ clock(live.break) }}</div>
                 <div class="time-clock__hint">{{ breakCountText }}</div>
               </div>
               <div class="time-clock__stat">
@@ -83,9 +81,9 @@
                   Total
                   <q-icon name="o_info" size="13px" class="q-ml-xs time-clock__help" />
                 </div>
-                <div class="time-clock__value">{{ clock(live.dayGross) }}</div>
+                <div class="time-clock__value">{{ clock(live.gross) }}</div>
                 <q-tooltip anchor="top middle" self="bottom middle" :delay="300" max-width="280px">
-                  Total session time today, including breaks: every session from its Time In to its Time Out (or to now).
+                  Total time from your latest Time In to its Time Out (or to now), including breaks.
                 </q-tooltip>
               </div>
             </div>
@@ -104,7 +102,7 @@
                 @click="onTimeIn"
               >
                 <q-tooltip anchor="top middle" self="bottom middle" :delay="300" max-width="280px">
-                  {{ isCompleted ? "Back at work? This starts a new session from now." : "Start your day. Your working hours count from now." }}
+                  {{ isCompleted ? "Back at work? This records a new Time In; your working hours count from now." : "Start your day. Your working hours count from now." }}
                 </q-tooltip>
               </q-btn>
 
@@ -177,16 +175,15 @@
         </div>
 
         <q-card-section v-if="!breaksOff && status.hasEmployee" class="q-pt-none">
-          <div class="record-label">Breaks{{ status.sessionCount > 1 ? " today" : "" }}</div>
-          <div v-if="!dayBreaks.length" class="time-clock__hint">No breaks yet. Use Start Break when you step away.</div>
+          <div class="record-label">Breaks</div>
+          <div v-if="!status.breaks.length" class="time-clock__hint">No breaks yet. Use Start Break when you step away.</div>
           <div v-else class="time-clock__breaks">
             <div
-              v-for="item in dayBreaks"
+              v-for="item in status.breaks"
               :key="item.id"
               :class="['time-clock__chip', { 'time-clock__chip--live': item.isOpen }]"
             >
               <q-icon :name="item.isOpen ? 'o_pause_circle' : 'o_free_breakfast'" size="16px" />
-              <span v-if="status.sessionCount > 1" class="time-clock__hint">S{{ item.sessionNumber }}</span>
               <span class="text-weight-medium ellipsis">{{ item.reason }}</span>
               <span class="time-clock__hint">{{ item.startText }} – {{ item.isOpen ? "now" : item.endText }}</span>
               <span class="text-weight-medium time-clock__num">{{ human(breakSeconds(item)) }}</span>
@@ -203,72 +200,6 @@
       </template>
     </q-card>
 
-    <!-- Every session of the day, each measured on its own; the day total is their sum. -->
-    <q-card v-if="!loading && status.sessionCount > 0" flat bordered class="time-clock">
-      <!-- Collapsed by default; the header opens and closes it. -->
-      <q-card-section
-        class="row items-center no-wrap q-py-sm time-clock__toggle"
-        role="button"
-        tabindex="0"
-        :aria-expanded="sessionsOpen ? 'true' : 'false'"
-        @click="sessionsOpen = !sessionsOpen"
-        @keydown.enter.prevent="sessionsOpen = !sessionsOpen"
-        @keydown.space.prevent="sessionsOpen = !sessionsOpen"
-      >
-        <div class="text-subtitle1 text-weight-medium text-primary">Today's Sessions</div>
-        <div v-if="!sessionsOpen" class="time-clock__hint q-ml-sm ellipsis">{{ sessionsSummary }}</div>
-        <q-space />
-        <div class="time-clock__hint q-mr-xs">{{ status.dayDateText }}</div>
-        <q-icon name="o_expand_more" size="20px" color="primary" :class="['time-clock__chevron', { 'time-clock__chevron--open': sessionsOpen }]" />
-      </q-card-section>
-      <q-slide-transition>
-      <div v-show="sessionsOpen">
-      <q-separator />
-      <q-markup-table flat dense wrap-cells class="time-clock__sessions">
-        <thead>
-          <tr>
-            <th class="text-left">Session</th>
-            <th class="text-left">Time In</th>
-            <th class="text-left">Time Out</th>
-            <th class="text-left">Total Session</th>
-            <th v-if="!breaksOff" class="text-left">Breaks</th>
-            <th class="text-left">Net Working</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="session in liveSessions" :key="session.id">
-            <td>
-              {{ session.number }}
-              <q-badge v-if="session.isOpen" :color="session.state === 'OnBreak' ? 'amber-6' : 'positive'" :text-color="session.state === 'OnBreak' ? 'dark' : 'white'" class="q-ml-xs">
-                {{ session.state === "OnBreak" ? "On Break" : "Working" }}
-              </q-badge>
-            </td>
-            <td>{{ session.timeInText }}</td>
-            <td>{{ session.timeOutText || "—" }}</td>
-            <td class="time-clock__num">{{ human(session.gross) }}</td>
-            <td v-if="!breaksOff">
-              <div class="time-clock__num">{{ human(session.break) }} ({{ session.breakCount }})</div>
-              <div v-for="item in session.breaks" :key="item.id" class="time-clock__hint">
-                {{ item.reason }} · {{ item.startText }} – {{ item.isOpen ? "now" : item.endText }}
-                <template v-if="item.approverByName"> · Permission By {{ item.approverByName }}</template>
-              </div>
-            </td>
-            <td class="time-clock__num text-weight-medium">{{ human(session.worked) }}</td>
-          </tr>
-        </tbody>
-        <tfoot v-if="status.sessionCount > 1">
-          <tr class="text-weight-medium">
-            <td colspan="3">Day total</td>
-            <td class="time-clock__num">{{ human(live.dayGross) }}</td>
-            <td v-if="!breaksOff" class="time-clock__num">{{ human(live.dayBreak) }} ({{ status.dayBreakCount }})</td>
-            <td class="time-clock__num">{{ human(live.dayWorked) }}</td>
-          </tr>
-        </tfoot>
-      </q-markup-table>
-      </div>
-      </q-slide-transition>
-    </q-card>
-
     <q-card v-if="!loading && isCompleted" flat bordered class="time-clock">
       <q-card-section class="q-py-sm">
         <div class="text-subtitle1 text-weight-medium text-primary">Final Attendance Summary</div>
@@ -280,44 +211,6 @@
           <div class="time-clock__value">{{ item.value }}</div>
         </div>
       </q-card-section>
-    </q-card>
-
-    <q-card v-if="!loading && status.hasEmployee" flat bordered class="time-clock hidden">
-      <!-- Collapsed by default; the header opens and closes it. -->
-      <q-card-section
-        class="row items-center no-wrap q-py-sm time-clock__toggle"
-        role="button"
-        tabindex="0"
-        :aria-expanded="timelineOpen ? 'true' : 'false'"
-        @click="timelineOpen = !timelineOpen"
-        @keydown.enter.prevent="timelineOpen = !timelineOpen"
-        @keydown.space.prevent="timelineOpen = !timelineOpen"
-      >
-        <div class="text-subtitle1 text-weight-medium text-primary">Attendance Timeline</div>
-        <div v-if="!timelineOpen" class="time-clock__hint q-ml-sm ellipsis">{{ timelineSummary }}</div>
-        <q-space />
-        <q-icon name="o_expand_more" size="20px" color="primary" :class="['time-clock__chevron', { 'time-clock__chevron--open': timelineOpen }]" />
-      </q-card-section>
-      <q-slide-transition>
-      <div v-show="timelineOpen">
-      <q-separator />
-      <q-card-section v-if="!timeline.length" class="time-clock__hint">
-        No activity yet. Click Time In to begin your day.
-      </q-card-section>
-      <ul v-else class="time-clock__tl">
-        <li v-for="(event, index) in timeline" :key="index" :class="`time-clock__tl-item time-clock__tl-item--${event.kind}`">
-          <div class="time-clock__tl-time">{{ event.timeText }}</div>
-          <div class="time-clock__tl-dot"><i /></div>
-          <div>
-            <div><b>{{ event.title }}</b> — {{ event.detail }}</div>
-            <div v-if="event.band" :class="['time-clock__band', `time-clock__band--${event.band.kind}`]">
-              {{ event.band.text }}
-            </div>
-          </div>
-        </li>
-      </ul>
-      </div>
-      </q-slide-transition>
     </q-card>
 
     <!-- Start Break: a reason is required; Other asks for the employee's own words. -->
@@ -395,9 +288,10 @@
 
 <script setup>
 // The Time In - Out card: time in, any number of breaks (one at a time, each with its Permission By), time
-// out once every break is ended and today's timesheet is filled, and time in again for a new session as often
-// as needed. Each session's working hours are its total time minus its breaks; the day's are the sum of its
-// sessions, counting live. The server owns every figure and every rule (TimeClockRules.cs) and every action
+// out once every break is ended and today's timesheet is filled, and time in again as often as needed. Only
+// the latest Time In and Time Out are shown, and the working hours are theirs alone: latest Time In to its Time
+// Out (or to now) minus its breaks, counting live; earlier ones of the day are not added in. The server owns
+// every figure and every rule (TimeClockRules.cs) and every action
 // answers with the fresh status, so a refresh, a second tab or a new login always shows the day as it really
 // stands. Between answers this card only adds the seconds that have passed to whichever counter is running.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
@@ -424,13 +318,9 @@ const { confirm } = useConfirm();
 const emptyStatus = () => ({
   state: "NotStarted",
   sessionId: null,
-  sessionNumber: 0,
   hasEmployee: true,
   onlyTimeInTimeOut: false,
   isOverdue: false,
-  serverNowMs: 0,
-  timeInMs: null,
-  timeOutMs: null,
   timeInDateText: "",
   timeInText: "",
   timeOutDateText: "",
@@ -438,21 +328,8 @@ const emptyStatus = () => ({
   grossSeconds: 0,
   breakSeconds: 0,
   workedSeconds: 0,
-  breakCount: 0,
-  timeOutNote: "",
   timesheetFilled: false,
-  timesheetDateText: "",
-  timesheetHours: 0,
   timesheetHoursText: "00:00",
-  sessionCount: 0,
-  dayGrossSeconds: 0,
-  dayBreakSeconds: 0,
-  dayWorkedSeconds: 0,
-  dayBreakCount: 0,
-  dayDateText: "",
-  firstTimeInText: "",
-  lastTimeOutText: "",
-  sessions: [],
   breakReasons: DEFAULT_REASONS,
   breaks: []
 });
@@ -460,9 +337,6 @@ const emptyStatus = () => ({
 const loading = ref(true);
 const busy = ref("");
 
-// Today's Sessions and Attendance Timeline start collapsed; their headers open and close them.
-const sessionsOpen = ref(false);
-const timelineOpen = ref(false);
 const status = ref(emptyStatus());
 
 // A message from the last action (an error, or "Break ended after ..."); it stands until the next action.
@@ -500,68 +374,41 @@ const isCompleted = computed(() => status.value.state === "Completed");
 // Time-in / time-out only mode (the API's appsettings.json, TimeClock:OnlyTimeInTimeOut).
 const breaksOff = computed(() => !!status.value.onlyTimeInTimeOut);
 
-// Working: total and working time run. On break: total and break run, working time stands still. Only the
-// current (open) session runs; the day's totals run with it.
+// The latest Time In only. Working: total and working time run. On break: total and break run, working time
+// stands still. Once timed out, nothing runs.
 const live = computed(() => {
   const s = status.value;
   let added = 0;
   if (isWorking.value || isOnBreak.value) {
     added = Math.min(s.grossSeconds + elapsed.value, MAX_SESSION_SECONDS) - s.grossSeconds;
   }
-  const addBreak = isOnBreak.value ? added : 0;
-  const addWork = isWorking.value ? added : 0;
   return {
     gross: s.grossSeconds + added,
-    break: s.breakSeconds + addBreak,
-    worked: s.workedSeconds + addWork,
-    dayGross: s.dayGrossSeconds + added,
-    dayBreak: s.dayBreakSeconds + addBreak,
-    dayWorked: s.dayWorkedSeconds + addWork,
-    added
+    break: s.breakSeconds + (isOnBreak.value ? added : 0),
+    worked: s.workedSeconds + (isWorking.value ? added : 0)
   };
 });
-
-// The day's sessions with the open one counting live.
-const liveSessions = computed(() =>
-  (status.value.sessions || []).map((session) => {
-    const added = session.isOpen ? live.value.added : 0;
-    const onBreak = session.state === "OnBreak";
-    return {
-      ...session,
-      gross: session.grossSeconds + added,
-      break: session.breakSeconds + (onBreak ? added : 0),
-      worked: session.workedSeconds + (onBreak ? 0 : added)
-    };
-  })
-);
-
-// Every break of the day, each with the number of its session.
-const dayBreaks = computed(() =>
-  (status.value.sessions || []).flatMap((session) => (session.breaks || []).map((item) => ({ ...item, sessionNumber: session.number })))
-);
 
 const stateBadge = computed(() => {
   if (isWorking.value) return { label: "Working", color: "positive", textColor: "white", tip: "You are timed in and your working hours are counting." };
   if (isOnBreak.value) return { label: "On Break", color: "amber-6", textColor: "dark", tip: "You are on a break. Working hours are paused until you click End Break." };
-  if (isCompleted.value) return { label: "Completed", color: "primary", textColor: "white", tip: "You have timed out. Use Time In Again if you are back at work; it starts a new session." };
+  if (isCompleted.value) return { label: "Completed", color: "primary", textColor: "white", tip: "You have timed out. Use Time In Again if you are back at work; your working hours then count from that Time In." };
   return { label: "Not Clocked In", color: "blue-grey-4", textColor: "white", tip: "You have not timed in today. Click Time In to start." };
 });
 
 const heroHint = computed(() => {
-  const sessions = status.value.sessionCount > 1 ? `Today, ${status.value.sessionCount} sessions · ` : "";
-  if (isOnBreak.value) return `${sessions}Paused while you are on a break`;
-  if (isWorking.value) return sessions + (breaksOff.value ? "Counting since your time in" : "Counting, breaks excluded");
-  if (isCompleted.value) return status.value.sessionCount > 1 ? `Today, ${status.value.sessionCount} sessions, breaks excluded` : "Today, breaks excluded";
+  if (isOnBreak.value) return "Paused while you are on a break";
+  if (isWorking.value) return breaksOff.value ? "Counting since your time in" : "Counting, breaks excluded";
+  if (isCompleted.value) return breaksOff.value ? "Time In to Time Out" : "Time In to Time Out, breaks excluded";
   return "Time In to start your day";
 });
 
 const breakCountText = computed(() => {
-  const count = dayBreaks.value.length;
-  const text = !count ? "No breaks" : count === 1 ? "1 break" : `${count} breaks`;
-  return status.value.sessionCount > 1 ? `${text} today` : text;
+  const count = status.value.breaks.length;
+  return !count ? "No breaks" : count === 1 ? "1 break" : `${count} breaks`;
 });
 
-// The date is only worth showing when it is not the obvious one: a session that began on another day.
+// The date is only worth showing when it is not the obvious one: a Time In on another day.
 const showTimeInDate = computed(() =>
   !!status.value.timeInDateText && (status.value.isOverdue || (!!status.value.timeOutDateText && status.value.timeOutDateText !== status.value.timeInDateText))
 );
@@ -609,69 +456,22 @@ const reasonOptions = computed(() =>
   (status.value.breakReasons?.length ? status.value.breakReasons : DEFAULT_REASONS).map((reason) => ({ label: reason, value: reason }))
 );
 
-// Every session's Time In, its breaks' starts and ends, and its Time Out, in order, with the stretch of work,
-// break or time away (between a Time Out and the next Time In) after each.
-const timeline = computed(() => {
-  const sessions = status.value.sessions || [];
-  const many = sessions.length > 1;
-  const events = [];
-  let breakNumber = 0;
-
-  sessions.forEach((session) => {
-    const tag = many ? ` (Session ${session.number})` : "";
-    events.push({ ms: session.timeInMs, timeText: session.timeInText, kind: "in", title: `Time In${tag}`, detail: "status: Working", after: "work" });
-    (session.breaks || []).forEach((item) => {
-      const n = ++breakNumber;
-      const permission = item.approverByName ? ` · Permission By ${item.approverByName}` : "";
-      events.push({ ms: item.startMs, timeText: item.startText, kind: "break", title: `Break ${n} started`, detail: `${item.reason}${permission}`, after: "break" });
-      if (!item.isOpen && item.endMs) {
-        events.push({ ms: item.endMs, timeText: item.endText, kind: "break", title: `Break ${n} ended`, detail: `actual duration ${human(item.seconds)}`, after: "work" });
-      }
-    });
-    if (session.timeOutMs) {
-      events.push({ ms: session.timeOutMs, timeText: session.timeOutText, kind: "out", title: `Time Out${tag}`, detail: `net working ${human(session.workedSeconds)}`, after: "away" });
-    }
-  });
-  events.sort((a, b) => a.ms - b.ms);
-
-  const labels = { work: "Working", break: "On break", away: "Not clocked in" };
-  return events.map((event, index) => {
-    const next = events[index + 1];
-    let band = null;
-    if (next) band = { kind: event.after, text: `${labels[event.after]} · ${human((next.ms - event.ms) / 1000)}` };
-    else if (event.after !== "away") band = { kind: event.after, text: `${labels[event.after]} · in progress` };
-    return { ...event, band };
-  });
-});
-
-// One line each collapsed section shows in its header.
-const sessionsSummary = computed(() => {
-  const count = status.value.sessionCount || 0;
-  return `${count} session${count === 1 ? "" : "s"} · ${human(live.value.dayWorked)} net working`;
-});
-const timelineSummary = computed(() => {
-  const count = timeline.value.length;
-  return count ? `${count} event${count === 1 ? "" : "s"}` : "No activity yet";
-});
-
-// The whole day: every session added up.
+// The latest Time In and Time Out only, with their own figures.
 const summaryItems = computed(() => {
   const s = status.value;
-  const many = s.sessionCount > 1;
   return [
-    { label: many ? "First Time In" : "Time In", value: s.firstTimeInText || "—" },
-    { label: many ? "Last Time Out" : "Time Out", value: s.lastTimeOutText || "—" },
-    ...(many ? [{ label: "Sessions", value: String(s.sessionCount) }] : []),
-    { label: "Total Session", value: human(s.dayGrossSeconds) },
-    { label: "Total Break", value: human(s.dayBreakSeconds) },
-    { label: "Number of Breaks", value: String(s.dayBreakCount || 0) },
-    { label: "Net Working Hours", value: human(s.dayWorkedSeconds) },
+    { label: "Time In", value: s.timeInText || "—" },
+    { label: "Time Out", value: s.timeOutText || "—" },
+    { label: "Total Time", value: human(s.grossSeconds) },
+    { label: "Total Break", value: human(s.breakSeconds) },
+    { label: "Number of Breaks", value: String(s.breaks.length) },
+    { label: "Net Working Hours", value: human(s.workedSeconds) },
     { label: "Timesheet Hours", value: `${s.timesheetHoursText || "00:00"} h` }
   ];
 });
 
 function apply (resp) {
-  status.value = { ...emptyStatus(), ...resp, breaks: resp?.breaks || [], sessions: resp?.sessions || [], breakReasons: resp?.breakReasons?.length ? resp.breakReasons : DEFAULT_REASONS };
+  status.value = { ...emptyStatus(), ...resp, breaks: resp?.breaks || [], breakReasons: resp?.breakReasons?.length ? resp.breakReasons : DEFAULT_REASONS };
   receivedAt.value = Date.now();
   tick.value = receivedAt.value;
 
@@ -685,7 +485,8 @@ function apply (resp) {
 
 async function refresh (silent = false) {
   try {
-    apply(await timeInTimeOutService.getMyTimeClockStatus(silent));
+    const response = await timeInTimeOutService.getMyTimeClockStatus(silent);
+    apply(response);
   } catch {
     // The request layer has already said why; the card keeps what it last knew.
   } finally {
@@ -724,7 +525,7 @@ function openTimesheet () {
   router.push("/timesheet");
 }
 
-// The first Time In of the day, or Time In Again after a Time Out: either starts a new session.
+// The first Time In of the day, or Time In Again after a Time Out: either becomes the latest Time In.
 async function onTimeIn () {
   if (!(isNotStarted.value || isCompleted.value)) return;
   await run("in", () => timeInTimeOutService.timeIn());
@@ -983,102 +784,6 @@ onBeforeUnmount(() => {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   gap: 14px;
-}
-.time-clock__tl {
-  list-style: none;
-  margin: 0;
-  padding: 10px 16px 16px;
-}
-.time-clock__tl-item {
-  display: grid;
-  grid-template-columns: 72px 20px 1fr;
-  gap: 8px;
-  min-height: 32px;
-  font-size: 13px;
-  color: var(--ink-700);
-}
-.time-clock__tl-time {
-  text-align: right;
-  font-size: 12px;
-  color: var(--ink-500);
-  font-variant-numeric: tabular-nums;
-  padding-top: 1px;
-}
-.time-clock__tl-dot {
-  position: relative;
-}
-.time-clock__tl-dot::before {
-  content: "";
-  position: absolute;
-  left: 9px;
-  top: 0;
-  bottom: -2px;
-  width: 2px;
-  background: var(--line, #dfe3e8);
-}
-.time-clock__tl-item:last-child .time-clock__tl-dot::before {
-  bottom: auto;
-  height: 8px;
-}
-.time-clock__tl-dot i {
-  position: absolute;
-  left: 4px;
-  top: 5px;
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: var(--q-primary);
-  border: 2px solid #fff;
-}
-.time-clock__tl-item--in .time-clock__tl-dot i {
-  background: var(--q-positive);
-}
-.time-clock__tl-item--break .time-clock__tl-dot i {
-  background: #e8a317;
-}
-.time-clock__tl-item--out .time-clock__tl-dot i {
-  background: var(--q-negative);
-}
-.time-clock__band {
-  display: inline-block;
-  margin: 2px 0 8px;
-  padding: 2px 10px;
-  border-radius: 5px;
-  font-size: 12px;
-}
-.time-clock__toggle {
-  cursor: pointer;
-  user-select: none;
-}
-.time-clock__toggle:focus-visible {
-  outline: 2px solid var(--q-primary);
-  outline-offset: -2px;
-}
-.time-clock__chevron {
-  transition: transform 0.2s ease;
-}
-.time-clock__chevron--open {
-  transform: rotate(180deg);
-}
-.time-clock__band--away {
-  background: #eef1f4;
-  color: #5f6b7a;
-}
-.time-clock__sessions :deep(th) {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--ink-500);
-}
-.time-clock__sessions :deep(td) {
-  vertical-align: top;
-}
-.time-clock__band--work {
-  background: #e5f6ea;
-  color: #17803a;
-}
-.time-clock__band--break {
-  background: #fdf1dc;
-  color: #8a5300;
 }
 .time-clock__reasons :deep(.q-radio) {
   display: flex;

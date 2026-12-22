@@ -677,7 +677,7 @@
                 <q-btn v-can
                   icon="o_add"
                   label="Break"
-                  class="bg-indigo-11 text-dark q-ml-sm hidden"
+                  class="bg-indigo-11 text-dark q-ml-sm"
                   no-caps
                   @click="onAddBreak()"
                 >
@@ -754,7 +754,7 @@
                         <div class="text-grey-7 text-caption text-italic">
                           {{ line.employees.person.fullName }} –
                           {{ line.startText }}<template v-if="!line.isOngoing"> to {{ line.endText }}</template>
-                          <span v-if="line.approvers?.person?.fullName"> · Permission By: {{ line.approvers.person.fullName }}</span>
+                          <!-- <span v-if="line.approvers?.person?.fullName"> · Permission By: {{ line.approvers.person.fullName }}</span> -->
                         </div>
                       </div>
                       <q-icon

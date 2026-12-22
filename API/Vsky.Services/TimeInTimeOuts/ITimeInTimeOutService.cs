@@ -32,11 +32,6 @@ namespace Vsky.Services.TimeInTimeOuts
         Task<TimeInTimeOut> GetTimeInTimeOutByEmployeeId(string siteId, string employeeId);
         #endregion
 
-
-        #region GetTimeInTimeOutsByEmployeeBetween
-        Task<List<TimeInTimeOut>> GetTimeInTimeOutsByEmployeeBetween(string siteId, string employeeId, DateTime fromDate, DateTime toDate);
-        #endregion
-
         #region GetTimeInTimeOutDetailsById
         Task<TimeInTimeOut> GetTimeInTimeOutDetailsById(string id);
         #endregion

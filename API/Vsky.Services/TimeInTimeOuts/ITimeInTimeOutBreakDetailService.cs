@@ -24,8 +24,8 @@ namespace Vsky.Services.TimeInTimeOuts
         Task<List<TimeInTimeOutBreakDetail>> GetBreakInOutByTimeInOutId(string timeInTimeOutId);
         #endregion
 
-        #region GetBreaksByTimeInOutIds
-        Task<List<TimeInTimeOutBreakDetail>> GetBreaksByTimeInOutIds(IList<string> timeInTimeOutIds);
+        #region GetTimeClockBreaks
+        Task<List<TimeInTimeOutBreakDetail>> GetTimeClockBreaks(string timeInTimeOutId);
 
         /// <summary>
         /// Read only, for the Movement Register: the site's breaks of the sessions timed in between the two UTC dates

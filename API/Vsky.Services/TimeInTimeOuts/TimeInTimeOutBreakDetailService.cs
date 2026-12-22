@@ -59,30 +59,27 @@ namespace Vsky.Services.TimeInTimeOuts
         }
         #endregion
 
-        #region GetBreaksByTimeInOutIds
-        // Title: GetBreaksByTimeInOutIds
-        // Description: Every non-deleted break of the given Time In - Out sessions (the other sessions of a day), oldest first.
-        public async Task<List<TimeInTimeOutBreakDetail>> GetBreaksByTimeInOutIds(IList<string> timeInTimeOutIds)
+        #region GetTimeClockBreaks
+        // Title: GetTimeClockBreaks
+        // Description: Read only, for the Time In - Out card: the non-deleted breaks of one Time In - Out record (the
+        // latest), oldest first, with only what the card measures and shows: start, end, reason and the Permission By
+        // employee's name.
+        public async Task<List<TimeInTimeOutBreakDetail>> GetTimeClockBreaks(string timeInTimeOutId)
         {
-            if (timeInTimeOutIds == null || timeInTimeOutIds.Count == 0)
+            if (string.IsNullOrEmpty(timeInTimeOutId))
                 return new List<TimeInTimeOutBreakDetail>();
 
-            // Read only (the Time In - Out card): projected, with the Permission By employee's name.
             return await _timeInTimeOutBreakDetailRepository.TableNoTracking
-                .Where(x => timeInTimeOutIds.Contains(x.TimeInTimeOutId) && !x.Deleted)
+                .Where(x => x.TimeInTimeOutId == timeInTimeOutId && !x.Deleted)
                 .OrderBy(x => x.CreatedOnUtc)
                 .Select(x => new TimeInTimeOutBreakDetail
                 {
                     Id = x.Id,
-                    TimeInTimeOutId = x.TimeInTimeOutId,
                     BreakOut = x.BreakOut,
                     BreakIn = x.BreakIn,
-                    TotalBreak = x.TotalBreak,
                     BreakReason = x.BreakReason,
-                    ApproverById = x.ApproverById,
                     ApproverByName = x.Approver == null ? null : x.Approver.Person.FirstName + " " + x.Approver.Person.LastName,
-                    CreatedOnUtc = x.CreatedOnUtc,
-                    Deleted = x.Deleted
+                    CreatedOnUtc = x.CreatedOnUtc
                 })
                 .ToListAsync();
         }

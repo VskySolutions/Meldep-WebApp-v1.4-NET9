@@ -516,10 +516,10 @@ namespace Vsky.Api.Controllers
         #endregion
 
         #region Time clock status
-        // The employee's attendance day measured now, in the shape the card reads: every session of the day
-        // (an employee may time in again after timing out; each time-in is a session of its own), the current
-        // one in front, and the day's totals. Every time clock action answers with this, so the card never has
-        // to guess what the server did, and a refresh or a new login shows exactly the same.
+        // The employee's latest Time In - Time Out of the attendance day, measured now, in the shape the card
+        // reads. An employee may time in again after timing out; the new time-in then replaces the earlier one on
+        // the card, and its hours count from that time-in only. Every time clock action answers with this, so the
+        // card never has to guess what the server did, and a refresh or a new login shows exactly the same.
         [NonAction]
         private async Task<TimeClockStatusModel> BuildTimeClockStatus(string siteId, string employeeId)
         {
@@ -530,84 +530,45 @@ namespace Vsky.Api.Controllers
                 State = TimeClockState.NotStarted.ToString(),
                 HasEmployee = !string.IsNullOrEmpty(employeeId),
                 OnlyTimeInTimeOut = OnlyTimeInTimeOut,
-                BreakReasons = TimeClockRules.BreakReasons.ToList(),
-                ServerNowMs = ToUnixMs(nowUtc)
+                BreakReasons = TimeClockRules.BreakReasons.ToList()
             };
 
             if (!status.HasEmployee)
                 return status;
 
-            // The day shown: the open session's day while one is open (even past midnight), otherwise today.
+            // The latest record decides everything: the day shown is its day while it is open (even past
+            // midnight), otherwise today, and it is shown only when it belongs to that day. Earlier records of
+            // the same day are neither read nor added in.
             var latest = await _timeInTimeOutService.GetTimeInTimeOutByEmployeeId(siteId, employeeId);
             var day = TimeClockRules.AttendanceDay(latest, zone, nowUtc);
-            status.DayDateText = day.ToString("MM/dd/yyyy", CultureInfo.InvariantCulture);
-
-            // The timesheet that unlocks Time Out is the one of that day.
-            await AddTimesheet(status, siteId, employeeId, day);
-
-            // A site-local day can begin or end on a neighbouring UTC date, so those are read as well.
-            var nearby = await _timeInTimeOutService.GetTimeInTimeOutsByEmployeeBetween(siteId, employeeId, day.AddDays(-1), day.AddDays(1));
-            var sessions = TimeClockRules.SessionsOfDay(nearby, latest, day, zone);
-            if (sessions.Count == 0)
+            if (!TimeClockRules.IsShownOnDay(latest, day, zone))
                 return status;
 
-            var breaksBySession = (await _timeInTimeOutBreakDetailService.GetBreaksByTimeInOutIds(sessions.Select(s => s.Id).ToList()))
-                .ToLookup(b => b.TimeInTimeOutId);
+            // Working = its time in to its time out (or to now) − its breaks, the same figure Time Out stores.
+            var breaks = await _timeInTimeOutBreakDetailService.GetTimeClockBreaks(latest.Id);
+            var summary = TimeClockRules.Summarize(latest, breaks, nowUtc);
+            if (summary.State == TimeClockState.NotStarted)
+                return status;
 
-            var number = 0;
-            foreach (var session in sessions)
-            {
-                var summary = TimeClockRules.Summarize(session, breaksBySession[session.Id], nowUtc);
-                if (summary.State == TimeClockState.NotStarted)
-                    continue;
+            status.State = summary.State.ToString();
+            status.SessionId = latest.Id;
+            status.IsOverdue = summary.IsOverdue;
+            status.TimeInDateText = DateText(summary.TimeInUtc.Value, zone);
+            status.TimeInText = ClockText(summary.TimeInUtc.Value, zone);
+            status.TimeOutDateText = summary.TimeOutUtc == null ? null : DateText(summary.TimeOutUtc.Value, zone);
+            status.TimeOutText = summary.TimeOutUtc == null ? null : ClockText(summary.TimeOutUtc.Value, zone);
+            status.GrossSeconds = summary.GrossSeconds;
+            status.BreakSeconds = summary.BreakSeconds;
+            status.WorkedSeconds = summary.WorkedSeconds;
+            status.Breaks = summary.Breaks.Select(b => ToBreakModel(b, zone)).ToList();
 
-                status.Sessions.Add(new TimeClockSessionModel
-                {
-                    Id = session.Id,
-                    Number = ++number,
-                    State = summary.State.ToString(),
-                    IsOpen = summary.TimeOutUtc == null,
-                    TimeInMs = ToUnixMs(summary.TimeInUtc.Value),
-                    TimeInText = ClockText(summary.TimeInUtc.Value, zone),
-                    TimeOutMs = summary.TimeOutUtc == null ? (long?)null : ToUnixMs(summary.TimeOutUtc.Value),
-                    TimeOutText = summary.TimeOutUtc == null ? null : ClockText(summary.TimeOutUtc.Value, zone),
-                    GrossSeconds = summary.GrossSeconds,
-                    BreakSeconds = summary.BreakSeconds,
-                    WorkedSeconds = summary.WorkedSeconds,
-                    BreakCount = summary.Breaks.Count,
-                    Breaks = summary.Breaks.Select(b => ToBreakModel(b, zone)).ToList()
-                });
-
-                // The current session is the last one: the open session, or the latest timed out.
-                status.State = summary.State.ToString();
-                status.SessionId = session.Id;
-                status.SessionNumber = number;
-                status.IsOverdue = summary.IsOverdue;
-                status.TimeInMs = ToUnixMs(summary.TimeInUtc.Value);
-                status.TimeInDateText = DateText(summary.TimeInUtc.Value, zone);
-                status.TimeInText = ClockText(summary.TimeInUtc.Value, zone);
-                status.TimeOutMs = summary.TimeOutUtc == null ? (long?)null : ToUnixMs(summary.TimeOutUtc.Value);
-                status.TimeOutDateText = summary.TimeOutUtc == null ? null : DateText(summary.TimeOutUtc.Value, zone);
-                status.TimeOutText = summary.TimeOutUtc == null ? null : ClockText(summary.TimeOutUtc.Value, zone);
-                status.GrossSeconds = summary.GrossSeconds;
-                status.BreakSeconds = summary.BreakSeconds;
-                status.WorkedSeconds = summary.WorkedSeconds;
-                status.GrossText = TimeClockRules.DurationText(summary.GrossSeconds);
-                status.BreakText = TimeClockRules.DurationText(summary.BreakSeconds);
-                status.WorkedText = TimeClockRules.DurationText(summary.WorkedSeconds);
-                status.BreakCount = summary.Breaks.Count;
-                status.TimeOutNote = summary.TimeOutUtc == null ? null : session.TimeOutNote;
-                status.Breaks = status.Sessions.Last().Breaks;
-            }
-
-            // The day's totals: each session measured on its own, then added up.
-            status.SessionCount = status.Sessions.Count;
-            status.DayGrossSeconds = status.Sessions.Sum(s => s.GrossSeconds);
-            status.DayBreakSeconds = status.Sessions.Sum(s => s.BreakSeconds);
-            status.DayWorkedSeconds = status.Sessions.Sum(s => s.WorkedSeconds);
-            status.DayBreakCount = status.Sessions.Sum(s => s.BreakCount);
-            status.FirstTimeInText = status.Sessions.FirstOrDefault()?.TimeInText;
-            status.LastTimeOutText = status.Sessions.Any(s => s.IsOpen) ? null : status.Sessions.LastOrDefault()?.TimeOutText;
+            // The day's timesheet, read only when the card uses it: while timed in, whether it is filled (it
+            // unlocks Time Out); once timed out, its hours (the attendance summary).
+            if (summary.TimeOutUtc == null)
+                status.TimesheetFilled = await _timesheetService.HasTimesheetForDate(siteId, employeeId, day);
+            else
+                status.TimesheetHoursText = HoursConverter.ConvertDecimalHoursToTime(
+                    await _timesheetService.GetTimesheetHoursForDate(siteId, employeeId, day));
 
             return status;
         }
@@ -618,13 +579,10 @@ namespace Vsky.Api.Controllers
             {
                 Id = b.Id,
                 Reason = b.Reason,
-                StartMs = ToUnixMs(b.StartUtc),
-                EndMs = b.EndUtc == null ? (long?)null : ToUnixMs(b.EndUtc.Value),
                 StartText = ClockText(b.StartUtc, zone),
                 EndText = b.EndUtc == null ? null : ClockText(b.EndUtc.Value, zone),
                 Seconds = b.Seconds,
                 IsOpen = b.IsOpen,
-                ApproverById = b.ApproverById,
                 ApproverByName = b.ApproverByName
             };
         }
@@ -637,16 +595,6 @@ namespace Vsky.Api.Controllers
             var timeInUtc = TimeClockRules.TimeInUtcOf(session);
             if (timeInUtc == null) return false;
             return await _timesheetService.HasTimesheetForDate(siteId, employeeId, ToSiteTime(timeInUtc.Value, GetSiteTimeZone()).Date);
-        }
-
-        // The day's timesheet as the card shows it: filled or not, and its hours.
-        private async Task AddTimesheet(TimeClockStatusModel status, string siteId, string employeeId, DateTime day)
-        {
-            status.TimesheetDate = day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-            status.TimesheetDateText = day.ToString("MM/dd/yyyy", CultureInfo.InvariantCulture);
-            status.TimesheetFilled = await _timesheetService.HasTimesheetForDate(siteId, employeeId, day);
-            status.TimesheetHours = await _timesheetService.GetTimesheetHoursForDate(siteId, employeeId, day);
-            status.TimesheetHoursText = HoursConverter.ConvertDecimalHoursToTime(status.TimesheetHours);
         }
 
         // The site's time zone, the same way the date and time converters of the API read it.
@@ -666,11 +614,6 @@ namespace Vsky.Api.Controllers
         private static DateTime ToSiteTime(DateTime utc, TimeZoneInfo zone)
         {
             return TimeClockRules.ToLocal(utc, zone);
-        }
-
-        private static long ToUnixMs(DateTime utc)
-        {
-            return new DateTimeOffset(DateTime.SpecifyKind(utc, DateTimeKind.Utc)).ToUnixTimeMilliseconds();
         }
 
         private static string ClockText(DateTime utc, TimeZoneInfo zone)

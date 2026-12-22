@@ -248,14 +248,21 @@ namespace Vsky.Services.Analytics
             sheets.TryGetValue((employee.Id, date), out var sheet);
             if (sheet != null)
             {
-                cell.Logged = sheet.Entries.Sum(e => e.Hours);
+                // Convert each stored decimal-hour value into minutes before summing.
+                // This handles values such as 0.33 hours (approximately 20 minutes).
+                var totalMinutes = sheet.Entries.Sum(e =>
+                    decimal.Round(e.Hours * 60m, 0, MidpointRounding.AwayFromZero));
+
+                // Convert the total minutes back into decimal hours.
+                cell.Logged = totalMinutes / 60m;
+
                 cell.Lines = sheet.Entries.Count;
                 cell.TimesheetStatus = sheet.Status;
+
                 var first = sheet.Entries.OrderBy(e => e.EnteredAtLocal).FirstOrDefault();
                 if (first != null)
                     cell.FirstEntryAt = first.EnteredAtLocal.ToString(IsoMinute, CultureInfo.InvariantCulture);
             }
-
             // Employment bounds first: nothing is expected before joining or after release.
             if (!RegisterContext.IsEmployedOn(employee, date))
                 return Finish(cell, RegisterCellState.NotEmployed);

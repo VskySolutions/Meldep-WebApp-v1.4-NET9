@@ -152,34 +152,6 @@ namespace Vsky.Services.TimeInTimeOuts
         }
         #endregion
 
-        #region GetTimeInTimeOutsByEmployeeBetween
-        // Title: GetTimeInTimeOutsByEmployeeBetween
-        // Description: The employee's sessions whose time-in date (UTC) lies between the two dates, both included, oldest first: their time-in, time-out and note, enough to measure each session of a day.
-        public async Task<List<TimeInTimeOut>> GetTimeInTimeOutsByEmployeeBetween(string siteId, string employeeId, DateTime fromDate, DateTime toDate)
-        {
-            var from = fromDate.Date;
-            var toExclusive = toDate.Date.AddDays(1);
-
-            return await _timeInTimeOutRepository.TableNoTracking
-                .Where(x => !x.Deleted
-                    && x.SiteId == siteId
-                    && x.EmployeeId == employeeId
-                    && x.TimeInDate != null && x.TimeInDate >= from && x.TimeInDate < toExclusive)
-                .Select(x => new TimeInTimeOut
-                {
-                    Id = x.Id,
-                    EmployeeId = x.EmployeeId,
-                    TimeInDate = x.TimeInDate,
-                    TimeIn = x.TimeIn,
-                    TimeOutDate = x.TimeOutDate,
-                    TimeOut = x.TimeOut,
-                    TimeOutNote = x.TimeOutNote,
-                    CreatedOnUtc = x.CreatedOnUtc
-                })
-                .OrderBy(x => x.TimeInDate).ThenBy(x => x.TimeIn).ThenBy(x => x.CreatedOnUtc)
-                .ToListAsync();
-        }
-        #endregion
 
         #region GetTimeInTimeOutDetailsById
         // Title: GetTimeInTimeOutDetailsById

@@ -3,21 +3,19 @@ using System.Collections.Generic;
 namespace Vsky.Api.Models
 {
     /// <summary>
-    /// The Time In - Out card in one answer. Instants travel as Unix milliseconds (for the live counters and
-    /// the timeline) beside ready-made site-time text (for display), and durations as whole seconds, so nothing
+    /// The Time In - Out card in one answer: the latest Time In - Time Out only, with just what the card shows
+    /// and counts on from. Times travel as ready-made site-time text and durations as whole seconds, so nothing
     /// here depends on the date and time converters of the API.
     /// </summary>
     public class TimeClockStatusModel
     {
         /// <summary>
-        /// NotStarted (no session today), Working, OnBreak, or Completed (the day's latest session is timed out;
-        /// the employee may time in again, which starts a new session).
+        /// NotStarted (no time-in today), Working, OnBreak, or Completed (the latest time-in is timed out; the
+        /// employee may time in again, which becomes the latest).
         /// </summary>
         public string State { get; set; }
-        /// <summary>The current session: the open one, or the day's latest when all are timed out.</summary>
+        /// <summary>The latest Time In - Time Out record: the id the break and time-out actions are sent to.</summary>
         public string SessionId { get; set; }
-        /// <summary>1 for the day's first session, 2 for the second, ...</summary>
-        public int SessionNumber { get; set; }
         /// <summary>False when the signed-in user has no employee record: nothing can be clocked.</summary>
         public bool HasEmployee { get; set; } = true;
         /// <summary>
@@ -28,79 +26,31 @@ namespace Vsky.Api.Models
         /// <summary>Still timed in after 16 hours: the time-out was forgotten.</summary>
         public bool IsOverdue { get; set; }
 
-        /// <summary>The server's clock when this was measured; the page counts on from here.</summary>
-        public long ServerNowMs { get; set; }
-        public long? TimeInMs { get; set; }
-        public long? TimeOutMs { get; set; }
+        /// <summary>Site-local "MM/dd/yyyy" and "hh:mm tt"; the time-out ones are null while timed in.</summary>
         public string TimeInDateText { get; set; }
         public string TimeInText { get; set; }
         public string TimeOutDateText { get; set; }
         public string TimeOutText { get; set; }
 
         /// <summary>
-        /// The current session only: total session (time in to time out, or to now), total break and net
-        /// working time. The day's figures are the Day* fields.
+        /// The latest record only (earlier ones of the day are not added in): total time (time in to time out,
+        /// or to now), total break and net working time (total − breaks). The card counts on from these.
         /// </summary>
         public int GrossSeconds { get; set; }
         public int BreakSeconds { get; set; }
         public int WorkedSeconds { get; set; }
-        public string GrossText { get; set; }
-        public string BreakText { get; set; }
-        public string WorkedText { get; set; }
-        /// <summary>The number of breaks taken in the session (a running one included).</summary>
-        public int BreakCount { get; set; }
-        /// <summary>The note written at the time-out, if any.</summary>
-        public string TimeOutNote { get; set; }
 
         /// <summary>
-        /// The whole day, every session added up: session time, break time and net working time (each session's
-        /// working time = its session time − its breaks), with the number of sessions and breaks.
-        /// </summary>
-        public int SessionCount { get; set; }
-        public int DayGrossSeconds { get; set; }
-        public int DayBreakSeconds { get; set; }
-        public int DayWorkedSeconds { get; set; }
-        public int DayBreakCount { get; set; }
-        public string DayDateText { get; set; }
-        /// <summary>The day's first time-in and, once every session is timed out, its last time-out.</summary>
-        public string FirstTimeInText { get; set; }
-        public string LastTimeOutText { get; set; }
-        /// <summary>Every session of the day, in the order they were timed in.</summary>
-        public List<TimeClockSessionModel> Sessions { get; set; } = new List<TimeClockSessionModel>();
-
-        /// <summary>
-        /// The timesheet of the session's day. Time Out is allowed only once it is filled (at least one line with
-        /// hours). TimesheetHours: the hours entered on it, as decimal hours and as "HH:mm".
+        /// The day's timesheet. TimesheetFilled, read while timed in: Time Out is allowed only once it is filled
+        /// (at least one line with hours). TimesheetHoursText, read once timed out: its hours as "HH:mm".
         /// </summary>
         public bool TimesheetFilled { get; set; }
-        public string TimesheetDate { get; set; }
-        public string TimesheetDateText { get; set; }
-        public decimal TimesheetHours { get; set; }
         public string TimesheetHoursText { get; set; }
 
         /// <summary>The reasons the Start Break dialog offers.</summary>
         public List<string> BreakReasons { get; set; } = new List<string>();
 
-        /// <summary>The breaks of the current session.</summary>
-        public List<TimeClockBreakModel> Breaks { get; set; } = new List<TimeClockBreakModel>();
-    }
-
-    /// <summary>One attendance session of the day, measured on its own.</summary>
-    public class TimeClockSessionModel
-    {
-        public string Id { get; set; }
-        public int Number { get; set; }
-        /// <summary>Working, OnBreak or Completed.</summary>
-        public string State { get; set; }
-        public bool IsOpen { get; set; }
-        public long TimeInMs { get; set; }
-        public long? TimeOutMs { get; set; }
-        public string TimeInText { get; set; }
-        public string TimeOutText { get; set; }
-        public int GrossSeconds { get; set; }
-        public int BreakSeconds { get; set; }
-        public int WorkedSeconds { get; set; }
-        public int BreakCount { get; set; }
+        /// <summary>The breaks of the latest record, oldest first.</summary>
         public List<TimeClockBreakModel> Breaks { get; set; } = new List<TimeClockBreakModel>();
     }
 
@@ -108,14 +58,13 @@ namespace Vsky.Api.Models
     {
         public string Id { get; set; }
         public string Reason { get; set; }
-        public long StartMs { get; set; }
-        public long? EndMs { get; set; }
+        /// <summary>Site-local "hh:mm tt"; EndText is null while the break runs.</summary>
         public string StartText { get; set; }
         public string EndText { get; set; }
+        /// <summary>Its length in seconds (up to now while it runs).</summary>
         public int Seconds { get; set; }
         public bool IsOpen { get; set; }
         /// <summary>Permission By: the employee the break was approved by / informed to (null on older breaks).</summary>
-        public string ApproverById { get; set; }
         public string ApproverByName { get; set; }
     }
 

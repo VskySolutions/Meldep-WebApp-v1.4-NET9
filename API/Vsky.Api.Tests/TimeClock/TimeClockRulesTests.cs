@@ -125,27 +125,28 @@ namespace Vsky.Api.Tests.TimeClock
         }
 
         [Fact]
-        public void SessionsOfDay_AreMeasuredSeparately_AndAddUp()
+        public void TimeInAgain_CountsOnlyFromTheLatestTimeIn()
         {
             var utc = TimeZoneInfo.Utc;
-            var first = Session(Nine, Nine.AddHours(4));
-            first.Id = "s-1";
-            var second = Session(Nine.AddHours(5));
-            second.Id = "s-2";
-            var yesterday = Session(Nine.AddDays(-1), Nine.AddDays(-1).AddHours(8));
-            yesterday.Id = "s-0";
-
-            var day = TimeClockRules.AttendanceDay(second, utc, Nine.AddHours(7));
-            var sessions = TimeClockRules.SessionsOfDay(new[] { second, yesterday, first }, second, day, utc);
-            Assert.Equal(new[] { "s-1", "s-2" }, sessions.ConvertAll(x => x.Id));
-
             var now = Nine.AddHours(7);
-            var s1 = TimeClockRules.Summarize(first, new[] { Break(Nine.AddHours(1), Nine.AddHours(1).AddMinutes(30)) }, now);
-            var s2 = TimeClockRules.Summarize(second, new[] { Break(Nine.AddHours(6), Nine.AddHours(6).AddMinutes(10)) }, now);
-            Assert.Equal(4 * 3600 - 30 * 60, s1.WorkedSeconds);
-            Assert.Equal(2 * 3600 - 10 * 60, s2.WorkedSeconds);
-            Assert.Equal(TimeClockState.Completed, s1.State);
-            Assert.Equal(TimeClockState.Working, s2.State);
+            var latest = Session(Nine.AddHours(5));
+
+            var day = TimeClockRules.AttendanceDay(latest, utc, now);
+            Assert.True(TimeClockRules.IsShownOnDay(latest, day, utc));
+
+            var summary = TimeClockRules.Summarize(latest, new[] { Break(Nine.AddHours(6), Nine.AddHours(6).AddMinutes(10)) }, now);
+            Assert.Equal(TimeClockState.Working, summary.State);
+            Assert.Equal(2 * 3600, summary.GrossSeconds);
+            Assert.Equal(2 * 3600 - 10 * 60, summary.WorkedSeconds);
+        }
+
+        [Fact]
+        public void YesterdaysTimeOut_IsNotShownToday()
+        {
+            var utc = TimeZoneInfo.Utc;
+            var yesterday = Session(Nine.AddDays(-1), Nine.AddDays(-1).AddHours(8));
+            Assert.False(TimeClockRules.IsShownOnDay(yesterday, TimeClockRules.AttendanceDay(yesterday, utc, Nine), utc));
+            Assert.False(TimeClockRules.IsShownOnDay(null, Nine.Date, utc));
         }
 
         [Fact]
@@ -163,8 +164,7 @@ namespace Vsky.Api.Tests.TimeClock
             var utc = TimeZoneInfo.Utc;
             var overnight = Session(Nine.AddHours(13), Nine.AddHours(17)); // 22:00 to 02:00 next day
             var today = Nine.Date.AddDays(1);
-            var sessions = TimeClockRules.SessionsOfDay(new[] { overnight }, overnight, today, utc);
-            Assert.Single(sessions);
+            Assert.True(TimeClockRules.IsShownOnDay(overnight, today, utc));
         }
 
         [Fact]

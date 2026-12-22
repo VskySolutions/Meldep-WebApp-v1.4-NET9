@@ -23,6 +23,15 @@ export function fmtHours (value) {
   return Number.isInteger(rounded) ? String(rounded) : String(rounded).replace(/0+$/, "");
 }
 
+export function fmtHoursAsTime(value) {
+  const totalMinutes = Math.round(Number(value || 0) * 60);
+
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+
+  return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
+}
+
 /** Minutes → "2 d 3 h", "3 h 20 m", "45 m". */
 export function fmtLate (minutes) {
   const m = Math.max(0, Math.round(Number(minutes || 0)));

@@ -211,24 +211,15 @@ namespace Vsky.Services.TimeInTimeOuts
         }
 
         /// <summary>
-        /// The sessions of one site-local day, in the order they were timed in: those timed in or timed out on
-        /// <paramref name="day"/> (a session that ran past midnight shows on both days), plus the latest session
-        /// when it is still open.
+        /// Whether the employee's latest Time In - Time Out is the one the card shows for the site-local
+        /// <paramref name="day"/>: it is still open, or it was timed in or timed out on that day (one that ran past
+        /// midnight shows on both days). Only one can be open at a time and each new one is timed in after the last
+        /// was timed out, so when the latest is not on the day, no earlier one is either.
         /// </summary>
-        public static List<TimeInTimeOut> SessionsOfDay(IEnumerable<TimeInTimeOut> sessions, TimeInTimeOut latest, DateTime day, TimeZoneInfo zone)
+        public static bool IsShownOnDay(TimeInTimeOut latest, DateTime day, TimeZoneInfo zone)
         {
             bool OnDay(DateTime? utc) => utc != null && ToLocal(utc.Value, zone).Date == day.Date;
-            var list = (sessions ?? Enumerable.Empty<TimeInTimeOut>())
-                .Where(s => OnDay(TimeInUtcOf(s)) || OnDay(TimeOutUtcOf(s)))
-                .ToList();
-            if (IsOpen(latest) && list.All(s => s.Id != latest.Id))
-                list.Add(latest);
-
-            return list
-                .GroupBy(s => s.Id).Select(g => g.First())
-                .OrderBy(s => TimeInUtcOf(s))
-                .ThenBy(s => s.CreatedOnUtc)
-                .ToList();
+            return latest != null && (IsOpen(latest) || OnDay(TimeInUtcOf(latest)) || OnDay(TimeOutUtcOf(latest)));
         }
 
         /// <summary>
