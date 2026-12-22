@@ -205,6 +205,7 @@
         <WorkbenchTabTab
           :requirement-id="requirementId"
           :project-id="requirement.projectId"
+          :projectModule-id="requirement.projectModuleId"
           :task-count="counts.taskCount"
           :test-case-count="counts.testCaseCount"
           :issue-count="counts.issueCount"

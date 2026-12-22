@@ -518,6 +518,7 @@ const getAllProjectActionItems = async ({ pagination: p }) => {
 const defaultSearch = {
   searchText: "",
   projectIds: [],
+  projectModuleIds: [],
   requirementIds: [],
   priorityIds: [],
   dueDate: "",
@@ -567,6 +568,12 @@ if (history.state?.requirementId) {
   search.value.requirementIds = Array.isArray(history.state.requirementId)
     ? history.state.requirementId
     : [history.state.requirementId];
+}
+
+if (history.state?.projectModuleId) {
+  search.value.projectModuleIds = Array.isArray(history.state.projectModuleId)
+    ? history.state.projectModuleId
+    : [history.state.projectModuleId];
 }
 
 const highlightedId = computed(() => {

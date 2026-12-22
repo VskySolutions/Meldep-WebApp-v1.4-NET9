@@ -1510,6 +1510,9 @@ watch(
 // On page rendering
 // ----------------------------------------------------------------------------------------------------------------
 
+// Get passed statusId from navigation state
+const passedStatusId = window.history.state?.statusId;
+
 onMounted(async () => {
   tableRef.value.requestServerInteraction();
   activeEmployeesDropdown.load(user.siteId);
@@ -1521,9 +1524,22 @@ onMounted(async () => {
   issueStatusDropdownSingleSelect.load("Issue Status");
 
   await issueStatusForDropdown.load("Issue Status");
-  const issueStatus = issueStatusForDropdown.getValuesByLabels(["New", "New from Test Plan"]);
-  if (issueStatus.length && !search.value.statusIds?.length) {
-    search.value.statusIds = issueStatus;
+  // const issueStatus = issueStatusForDropdown.getValuesByLabels(["New", "New from Test Plan"]);
+  // if (issueStatus.length && !search.value.statusIds?.length) {
+  //   search.value.statusIds = issueStatus;
+  // }
+
+  if (passedStatusId) {
+    search.value.statusIds = [passedStatusId];
+  } else {
+    const issueStatus = issueStatusForDropdown.getValuesByLabels([
+      "New",
+      "New from Test Plan"
+    ]);
+
+    if (issueStatus.length && !search.value.statusIds?.length) {
+      search.value.statusIds = issueStatus;
+    }
   }
 
   if (!activeRowId.value) {
