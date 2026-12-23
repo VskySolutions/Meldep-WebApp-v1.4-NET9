@@ -12,6 +12,14 @@ export default {
     return http.get(`/users/${id}/${siteId}`).then(response => response.data);
   },
 
+  getEmployeeForUser (id) {
+    return http.get(`/users/lookup/employee/${id}`).then(response => response.data);
+  },
+
+  getContactForUser (id) {
+    return http.get(`/users/lookup/contact/${id}`).then(response => response.data);
+  },
+
   saveUser (id, model) {
     if (id) {
       return http.put(`/users/${id}`, model).then(response => response.data);

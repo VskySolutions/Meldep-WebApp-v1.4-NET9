@@ -29,7 +29,7 @@ namespace Vsky.Api.Controllers
 {
     [Route("users")]
     //[Authorize(Roles = Roles.Administrator + "," + Roles.SuperAdmin)]
-    [RequireMenu(MenuLinks.UserManagement + "|" + MenuLinks.Sites)]
+    [RequireMenu(MenuLinks.UserManagement)]
     public class UsersController : BaseController
     {
         #region Fields
@@ -88,11 +88,14 @@ namespace Vsky.Api.Controllers
         #region GetAllCompanies
         [HttpPost("list")]
         [ReadAccess]
-        public IActionResult GetAllUsersList(UserSearchModel searchModel)
+        [RequireUserManagement(AccessLevel.View, AllowSites = true)]
+        public async Task<IActionResult> GetAllUsersList(UserSearchModel searchModel, [FromServices] AdminAccess adminAccess)
         {
             var LoggedUserId = User.GetLoggedInUserId<string>();
             var SiteId = _globalVariable.SiteId;
             searchModel.SiteId = searchModel.SiteId != null ? searchModel.SiteId : SiteId;
+            if (!await adminAccess.CanActInSiteAsync(LoggedUserId, searchModel.SiteId))
+                return AdminDenied.Result();
             var list = _userService.GetAllUsersList(searchModel.SiteId,
                 searchModel.SearchText,
                 searchModel.UserStatus,
@@ -117,14 +120,14 @@ namespace Vsky.Api.Controllers
 
 
         [HttpPut("updateUserStatus/{id}")]
-        [RequireSiteAdmin]
+        [RequireUserManagement]
         public async Task<IActionResult> UpdateUserStatus(string id, [FromServices] AdminAccess adminAccess)
         {
             try
             {
                 var LoggedUserId = User.GetLoggedInUserId<string>();
                 var SiteId = _globalVariable.SiteId;
-                if (!await adminAccess.CanManageUserAsync(LoggedUserId, id, SiteId))
+                if (!await adminAccess.CanManageUserByPermissionAsync(LoggedUserId, id, SiteId))
                     return AdminDenied.Result();
 
                 var SiteData = await _siteService.GetById(SiteId);
@@ -175,11 +178,17 @@ namespace Vsky.Api.Controllers
         }
 
         [HttpGet]
-        public async Task<IActionResult> GetUsers()
+        [RequireUserManagement(AccessLevel.View)]
+        public async Task<IActionResult> GetUsers([FromServices] AdminAccess adminAccess)
         {
             var LoggedUserId = User.GetLoggedInUserId<string>();
             var loggedUser = _db.Users.Where(x => x.Id == LoggedUserId).FirstOrDefault();
             var query = _userManager.Users.AsNoTracking().Where(x => !x.Deleted && x.UserRoles.Any(m => m.Role.Name != "SuperAdmin"));
+            if (!await adminAccess.IsSystemAdminAsync(LoggedUserId))
+            {
+                var activeSiteId = _globalVariable.SiteId;
+                query = query.Where(x => x.UserRoles.Any(m => m.SiteId == activeSiteId));
+            }
             query = query.Select(x => new ApplicationUser
             {
                 Id = x.Id,
@@ -199,10 +208,15 @@ namespace Vsky.Api.Controllers
         }
 
         [HttpGet("{id}/{siteId}")]
-        public async Task<IActionResult> GetUserById(string id, string siteId)
+        [RequireUserManagement(AccessLevel.View)]
+        public async Task<IActionResult> GetUserById(string id, string siteId, [FromServices] AdminAccess adminAccess)
         {
             var LoggedUserId = User.GetLoggedInUserId<string>();
             var SiteId = siteId == "undefined" ? _globalVariable.SiteId : siteId;
+
+            if (!await adminAccess.CanActInSiteAsync(LoggedUserId, SiteId)
+                || !(await adminAccess.IsSystemAdminAsync(LoggedUserId) || await adminAccess.IsUserInSiteAsync(id, SiteId)))
+                return AdminDenied.Result();
 
             var user = await _userManager.FindByIdAsync(id);
             if (user == null || user.Deleted)
@@ -223,14 +237,14 @@ namespace Vsky.Api.Controllers
         }
 
         [HttpPost]
-        [RequireSiteAdmin]
+        [RequireUserManagement]
         public async Task<IActionResult> CreateUser(UserModel model, [FromServices] AdminAccess adminAccess)
         {
             if (ModelState.IsValid)
             {
                 var LoggedUserId = User.GetLoggedInUserId<string>();
                 var SiteId = string.IsNullOrWhiteSpace(model.SiteId) ?  _globalVariable.SiteId : model.SiteId;
-                if (!await adminAccess.CanAdministerSiteAsync(LoggedUserId, SiteId))
+                if (!await adminAccess.CanActInSiteAsync(LoggedUserId, SiteId))
                     return AdminDenied.Result();
 
                 var roleError = await adminAccess.ValidateGrantableSiteRolesAsync(LoggedUserId, SiteId, model.SiteRoleIds);
@@ -361,7 +375,7 @@ namespace Vsky.Api.Controllers
         }
 
         [HttpPut("{id}")]
-        [RequireSiteAdmin]
+        [RequireUserManagement]
         public async Task<IActionResult> UpdateUser(string id, UserModel model, [FromServices] AdminAccess adminAccess)
         {
             try
@@ -371,12 +385,21 @@ namespace Vsky.Api.Controllers
                 {
                     var LoggedUserId = User.GetLoggedInUserId<string>();
                     var SiteId = (!string.IsNullOrWhiteSpace(model.SiteId)) ? model.SiteId : _globalVariable.SiteId;
-                    if (!await adminAccess.CanManageUserAsync(LoggedUserId, id, SiteId))
+                    if (!await adminAccess.CanManageUserByPermissionAsync(LoggedUserId, id, SiteId))
                         return AdminDenied.Result();
 
                     var roleError = await adminAccess.ValidateGrantableSiteRolesAsync(LoggedUserId, SiteId, model.SiteRoleIds);
                     if (roleError != null)
                         return BadRequest(new BadRequestError(roleError));
+
+                    // Without an admin role, nobody may give themselves more access through their own roles.
+                    if (id == LoggedUserId && !await adminAccess.HasAdminRoleAsync(LoggedUserId, SiteId))
+                    {
+                        var ownRoleIds = await _applicationUserRoleService.GetRoleIdsByUserAndSite(LoggedUserId, SiteId);
+                        var ownSiteRoleIds = await _sitesRolesService.GetSiteRoleIdsByRoleIds(SiteId, ownRoleIds.ToArray());
+                        if (!ownSiteRoleIds.ToHashSet().SetEquals(model.SiteRoleIds ?? Array.Empty<string>()))
+                            return BadRequest(new BadRequestError("You cannot change your own roles."));
+                    }
 
                     var SiteData = await _siteService.GetById(SiteId);
                     var GetDateTime = _siteService.GetDateTime(SiteData.TimeZone);
@@ -476,12 +499,12 @@ namespace Vsky.Api.Controllers
         }
 
         [HttpDelete("{id}")]
-        [RequireSiteAdmin]
+        [RequireUserManagement]
         public async Task<IActionResult> DeleteUser(string id, [FromServices] AdminAccess adminAccess)
         {
             var LoggedUserId = User.GetLoggedInUserId<string>();
             var SiteId = _globalVariable.SiteId;
-            if (!await adminAccess.CanManageUserAsync(LoggedUserId, id, SiteId))
+            if (!await adminAccess.CanManageUserByPermissionAsync(LoggedUserId, id, SiteId))
                 return AdminDenied.Result();
 
             var SiteData = await _siteService.GetById(SiteId);
@@ -517,10 +540,10 @@ namespace Vsky.Api.Controllers
         }
 
         [HttpPost("{id}/reset-password")]
-        [RequireSiteAdmin]
+        [RequireUserManagement]
         public async Task<IActionResult> ResetPassword(string id, [FromServices] AdminAccess adminAccess)
         {
-            if (!await adminAccess.CanManageUserAsync(User.GetLoggedInUserId<string>(), id, _globalVariable.SiteId))
+            if (!await adminAccess.CanManageUserByPermissionAsync(User.GetLoggedInUserId<string>(), id, _globalVariable.SiteId))
                 return AdminDenied.Result();
 
             var user = await _userManager.FindByIdAsync(id);
@@ -546,6 +569,50 @@ namespace Vsky.Api.Controllers
             }
         }
 
+        #endregion
+
+        #region Add User lookups
+        // The Add User form needs a few details of the chosen employee or contact. These return only those,
+        // so /user-management doesn't have to open the full Employee and Person records.
+        [HttpGet("lookup/employee/{id}")]
+        [RequireUserManagement]
+        [SiteOwned(typeof(Vsky.Models.Employee))]
+        public async Task<IActionResult> GetEmployeeForUser(string id)
+        {
+            var employee = await _employeeService.GetEmployeeDetailsById(id);
+            if (employee?.Person == null)
+                return BadRequest(new BadRequestError("No employee found with the specified id."));
+
+            return Ok(new
+            {
+                employee.Person.FirstName,
+                employee.Person.MiddleName,
+                employee.Person.LastName,
+                employee.Person.PrimaryEmailAddress,
+                employee.Person.PrimaryPhoneNumber,
+                employee.OfficialEmail
+            });
+        }
+
+        [HttpGet("lookup/contact/{id}")]
+        [RequireUserManagement]
+        public async Task<IActionResult> GetContactForUser(string id, [FromServices] AdminAccess adminAccess)
+        {
+            var person = await _personService.GetPersonDetailsById(id);
+            if (person == null
+                || !(await adminAccess.IsSystemAdminAsync(User.GetLoggedInUserId<string>())
+                     || await _personService.GetPersonSiteMappingByPersonId(id, _globalVariable.SiteId) != null))
+                return BadRequest(new BadRequestError("No person found with the specified id."));
+
+            return Ok(new
+            {
+                person.FirstName,
+                person.MiddleName,
+                person.LastName,
+                person.PrimaryEmailAddress,
+                person.PrimaryPhoneNumber
+            });
+        }
         #endregion
 
         #region GetAllUserFirstNameListForDropdown
@@ -654,10 +721,10 @@ namespace Vsky.Api.Controllers
 
         // Ends all of a user's sessions, for example after a suspected compromise.
         [HttpPost("{id}/revoke-sessions")]
-        [RequireSiteAdmin]
+        [RequireUserManagement]
         public async Task<IActionResult> RevokeUserSessions(string id, [FromServices] AdminAccess adminAccess)
         {
-            if (!await adminAccess.CanManageUserAsync(User.GetLoggedInUserId<string>(), id, _globalVariable.SiteId))
+            if (!await adminAccess.CanManageUserByPermissionAsync(User.GetLoggedInUserId<string>(), id, _globalVariable.SiteId))
                 return AdminDenied.Result();
 
             var user = await _userManager.FindByIdAsync(id);
@@ -670,10 +737,10 @@ namespace Vsky.Api.Controllers
         }
 
         [HttpPost("{id}/send-user-login")]
-        [RequireSiteAdmin]
+        [RequireUserManagement]
         public async Task<IActionResult> SendUserLoginDetails(string id, [FromServices] AdminAccess adminAccess)
         {
-            if (!await adminAccess.CanManageUserAsync(User.GetLoggedInUserId<string>(), id, _globalVariable.SiteId))
+            if (!await adminAccess.CanManageUserByPermissionAsync(User.GetLoggedInUserId<string>(), id, _globalVariable.SiteId))
                 return AdminDenied.Result();
 
             var user = await _userManager.FindByIdAsync(id);

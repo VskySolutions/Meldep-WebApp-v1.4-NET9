@@ -19,6 +19,16 @@ export const usePermissionStore = defineStore("permissions", {
     deniedPath: null
   }),
 
+  getters: {
+    // The users API always requires /user-management, whatever the rollout mode, so these do too.
+    canViewUsers () {
+      return this.isSystemAdmin || this.allows("/user-management", "view");
+    },
+    canManageUsers () {
+      return this.isSystemAdmin || this.allows("/user-management", "manage");
+    }
+  },
+
   actions: {
     async load (force = false) {
       // const user = LocalStorage.getItem("user");

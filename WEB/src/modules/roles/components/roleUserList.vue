@@ -126,10 +126,10 @@
                     <q-icon
                       :name="props.row.active ? 'o_check_circle' : 'o_block'"
                       :color="props.row.active ? 'positive' : 'negative'"
-                      class="q-mr-xs hoverable-cell"
-                      @click="toggleActiveStatus(props.row)"
+                      :class="['q-mr-xs', { 'hoverable-cell': permissions.canManageUsers }]"
+                      @click="permissions.canManageUsers && toggleActiveStatus(props.row)"
                     >
-                      <q-tooltip>{{ props.row.active ? 'Set Inactive?' : 'Set Active?' }}</q-tooltip>
+                      <q-tooltip>{{ !permissions.canManageUsers ? (props.row.active ? 'Active' : 'Inactive') : props.row.active ? 'Set Inactive?' : 'Set Active?' }}</q-tooltip>
                     </q-icon>
                   </q-td>
                 </q-tr>
@@ -149,10 +149,12 @@ import { ref, onMounted, watch, computed } from "vue";
 import { notifySuccess, setLocalStorage, getLocalStorage, clearLocalStorage } from "assets/utils";
 
 import usersService from "modules/user-management/userManagement.service";
+import { usePermissionStore } from "stores/permissions";
 
 // ----------------------------
 // Common variables
 // ----------------------------
+const permissions = usePermissionStore();
 const loading = ref(true);
 const rows = ref([]);
 const showFilter = ref(false);

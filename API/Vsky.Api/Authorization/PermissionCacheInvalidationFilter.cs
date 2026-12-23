@@ -25,6 +25,7 @@ namespace Vsky.Api.Authorization
 
             var isAdminWrite = context.ActionDescriptor is ControllerActionDescriptor action
                                && EndpointPolicies.For(action).Tier == EndpointTier.Admin
+                               && EndpointPolicies.For(action).ExplicitLevel != AccessLevel.View
                                && !HttpMethods.IsGet(context.HttpContext.Request.Method);
 
             if (isAdminWrite && executed.Exception == null)

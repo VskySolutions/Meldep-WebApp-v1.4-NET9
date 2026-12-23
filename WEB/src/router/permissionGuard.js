@@ -19,6 +19,8 @@ export function isRouteAllowed (route, permissions) {
   // Admin APIs always require this, so the page follows them in every rollout mode.
   if (route.matched.some(record => record.meta.siteAdmin) && !permissions.isSiteAdmin) return false;
 
+  if (route.matched.some(record => record.meta.userManagement) && !permissions.canViewUsers) return false;
+
   const required = route.matched.map(record => record.meta.permission).filter(Boolean);
   const isDeclared = required.length > 0 || route.matched.some(record => record.meta.siteMember || record.meta.siteAdmin);
 

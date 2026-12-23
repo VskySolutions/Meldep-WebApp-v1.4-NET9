@@ -135,7 +135,6 @@ import sitesService from "modules/sites/site.service";
 import { notifySuccess, notifyError } from "assets/utils";
 import employeesService from "modules/employee/employee.service";
 import customerService from "src/modules/customer/customer.service";
-import personService from "modules/person/person.service";
 import editEmployee from "modules/employee/components/addEdit.vue";
 import editCompany from "modules/company/components/addEdit.vue";
 
@@ -305,13 +304,13 @@ function filterFn2 (val, update, abort) {
 }
 
 function getEmployeebyId (employeeId) {
-  employeesService.getEmployee(employeeId).then((resp) => {
+  usersService.getEmployeeForUser(employeeId).then((resp) => {
     model.value.employeeId = employeeId;
-    model.value.firstName = resp.person.firstName;
-    model.value.middleName = resp.person.middleName;
-    model.value.lastName = resp.person.lastName;
-    model.value.emailAddress = resp.person.primaryEmailAddress;
-    model.value.phoneNumber = resp.person.primaryPhoneNumber;
+    model.value.firstName = resp.firstName;
+    model.value.middleName = resp.middleName;
+    model.value.lastName = resp.lastName;
+    model.value.emailAddress = resp.primaryEmailAddress;
+    model.value.phoneNumber = resp.primaryPhoneNumber;
     model.value.officialEmail = resp.officialEmail;
   });
 }
@@ -324,22 +323,13 @@ if (model.value.employeeId !== null) {
   }, { immediate: false });
 }
 function getPersonbyId () {
-  personService.getPerson(model.value.personId).then((resp) => {
+  usersService.getContactForUser(model.value.personId).then((resp) => {
     model.value.firstName = resp.firstName;
     model.value.middleName = resp.middleName;
     model.value.lastName = resp.lastName;
-    model.value.genderId = resp.gender.dropDownValue;
     model.value.primaryEmailAddress = resp.primaryEmailAddress;
-    model.value.email = resp.email;
-    model.value.countryId = resp.address.addressCountry.name;
+    model.value.email = resp.primaryEmailAddress;
     model.value.primaryPhoneNumber = resp.primaryPhoneNumber;
-    model.value.virtualPath = resp.picture.virtualPath ? resp.picture.virtualPath : "";
-    model.value.addressTypeId = resp.addressType.dropDownValue;
-    model.value.addressLine1 = resp.address.addressLine1;
-    model.value.addressLine2 = resp.address.addressLine2;
-    model.value.city = resp.address.city;
-    model.value.zipCode = resp.address.zipCode;
-    model.value.stateProvinceId = resp.address.addressStateProvince.name;
   });
 }
 

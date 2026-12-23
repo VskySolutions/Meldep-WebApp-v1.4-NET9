@@ -120,25 +120,64 @@ namespace Vsky.Services.Authorization
             if (callerRank < SiteAdminRank)
                 return false;
 
-            var targetPersonId = await _db.Users
-                .Where(x => x.Id == targetUserId)
+            return await IsUserInSiteAsync(targetUserId, siteId)
+                   && await HighestRankAnywhereAsync(targetUserId) <= callerRank;
+        }
+
+        /// <summary>
+        /// CanManageUserAsync for a caller who holds the /user-management permission (checked by the API
+        /// before this): no admin role is needed, but other sites stay closed to all but a System Super
+        /// Admin, and nobody may change a user with a higher admin role than their own.
+        /// </summary>
+        public async Task<bool> CanManageUserByPermissionAsync(string callerId, string targetUserId, string siteId)
+        {
+            if (await IsSystemAdminAsync(callerId))
+                return true;
+
+            return await CanActInSiteAsync(callerId, siteId)
+                   && await IsUserInSiteAsync(targetUserId, siteId)
+                   && await HighestRankAnywhereAsync(targetUserId) <= await GetRankAsync(callerId, siteId);
+        }
+
+        /// <summary>A System Super Admin may act in any site, anyone else only in their active site.</summary>
+        public async Task<bool> CanActInSiteAsync(string userId, string targetSiteId)
+        {
+            var siteId = ResolveSiteId(targetSiteId);
+            if (IsUnset(siteId))
+                return false;
+
+            return string.Equals(siteId, _globalVariable.SiteId, StringComparison.OrdinalIgnoreCase)
+                   || await IsSystemAdminAsync(userId);
+        }
+
+        /// <summary>True if the user holds an admin role in the site (System Super Admin counts in every site).</summary>
+        public async Task<bool> HasAdminRoleAsync(string userId, string siteId)
+        {
+            return await GetRankAsync(userId, siteId) >= SiteAdminRank;
+        }
+
+        /// <summary>True if the user has a role in the site, or their person is mapped to it.</summary>
+        public async Task<bool> IsUserInSiteAsync(string userId, string siteId)
+        {
+            var personId = await _db.Users
+                .Where(x => x.Id == userId)
                 .Select(x => x.PersonId)
                 .FirstOrDefaultAsync();
 
-            var targetInSite =
-                await _db.UserRoles.AnyAsync(x => x.UserId == targetUserId && x.SiteId == siteId)
-                || (targetPersonId != null && await _db.PersonSitesMapping.AnyAsync(x =>
-                    x.PersonId == targetPersonId && x.SiteId == siteId && !x.Deleted));
-            if (!targetInSite)
-                return false;
+            return await _db.UserRoles.AnyAsync(x => x.UserId == userId && x.SiteId == siteId)
+                   || (personId != null && await _db.PersonSitesMapping.AnyAsync(x =>
+                       x.PersonId == personId && x.SiteId == siteId && !x.Deleted));
+        }
 
-            var targetRoleNames = await (
+        private async Task<int> HighestRankAnywhereAsync(string userId)
+        {
+            var roleNames = await (
                 from userRole in _db.UserRoles
                 join role in _db.Roles on userRole.RoleId equals role.Id
-                where userRole.UserId == targetUserId && !role.Deleted
+                where userRole.UserId == userId && !role.Deleted
                 select role.NormalizedName).ToListAsync();
 
-            return HighestRank(targetRoleNames) <= callerRank;
+            return HighestRank(roleNames);
         }
 
         /// <summary>
