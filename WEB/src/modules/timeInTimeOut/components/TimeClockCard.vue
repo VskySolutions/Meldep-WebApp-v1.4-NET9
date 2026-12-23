@@ -79,7 +79,7 @@
               <div class="time-clock__stat">
                 <div class="record-label">
                   Total
-                  <q-icon name="o_info" size="13px" class="q-ml-xs time-clock__help" />
+                  <q-icon name="o_info" size="13px" class="q-ml-xs" />
                 </div>
                 <div class="time-clock__value">{{ clock(live.gross) }}</div>
                 <q-tooltip anchor="top middle" self="bottom middle" :delay="300" max-width="280px">
@@ -653,9 +653,6 @@ onBeforeUnmount(() => {
 .time-clock__hint {
   font-size: 12px;
   color: var(--ink-500);
-}
-.time-clock__help {
-  cursor: help;
 }
 .time-clock__actions {
   display: flex;
