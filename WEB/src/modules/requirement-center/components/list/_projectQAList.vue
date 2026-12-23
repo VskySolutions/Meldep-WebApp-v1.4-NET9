@@ -181,13 +181,15 @@ const getProjectQAByRequirementId = async ({ pagination: p }) => {
       selectedQA.value = qAndA.value[0].id;
       emit("select", qAndA.value[0]);
     }
+    // API returns the full list, so let q-table paginate client-side.
+    // Setting rowsNumber (API "total" is always 0) forces server-side mode and breaks the pagination counter.
     Object.assign(pagination.value, {
       page,
       rowsPerPage,
       sortBy,
-      descending,
-      rowsNumber: resp.total
+      descending
     });
+    delete pagination.value.rowsNumber;
     saveDataTableState({
       search: search.value,
       pagination: pagination.value,

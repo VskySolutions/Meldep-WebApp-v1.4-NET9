@@ -80,7 +80,8 @@
             state: {
               projectId: projectId,
               projectModuleId: projectModuleId,
-              requirementId: props.requirementId
+              requirementId: props.requirementId,
+              statusId: statusId
             }
           })"
         >
@@ -203,6 +204,7 @@ const searchLoader = ref(false);
 const showFilter = ref(false);
 const authStore = useAuthStore();
 const siteId = computed(() => authStore.user?.siteId);
+const statusId = ref('');
 
 const columns = [
   { name: 'issueNumber', label: 'NUMBER', field: 'issueNumber', align: 'left', sortable: true },
@@ -258,9 +260,12 @@ const getIssuesByRequirementId = async ({ pagination: p }) => {
       priorityTextColor: item.priority?.color ?? '#000000',
 
       statusName: item.status?.dropDownValue ?? '-',
+      statusId: item.status?.id ?? '-',
       statusBgColor: item.status?.bgColor ?? '#e0e0e0',
       statusTextColor: item.status?.color ?? '#000000'
     }))
+
+    statusId.value = rows.value.length ? rows.value[0].statusId : '';
 
     if (resp.length) {
       projectId.value = resp[0].project.id;

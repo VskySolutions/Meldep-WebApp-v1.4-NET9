@@ -94,7 +94,8 @@
           @click="$router.push({ path: '/project-action-items',
           state: {
             projectId: projectId,
-            requirementId: props.requirementId
+            requirementId: props.requirementId,
+            projectModuleId: props.projectModuleId
           }})"
         >
           <q-tooltip>Open Project Action Items</q-tooltip>
@@ -187,6 +188,10 @@ const emit = defineEmits(['summary']);
 
 const props = defineProps({
   requirementId: {
+    type: String,
+    required: true
+  },
+  projectModuleId: {
     type: String,
     required: true
   },

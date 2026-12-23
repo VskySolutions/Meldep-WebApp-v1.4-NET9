@@ -318,6 +318,7 @@
             <ProjectActionItemsTabularView
               :requirement-id="requirementId"
               :project-id="projectId"
+              :projectModule-id="projectModuleId"
               :active-tab="leftTab"
               @select="selectedActionItems = $event"
               @count="projectActionItemsCount = $event"
@@ -399,7 +400,6 @@ import RequirementInfoDetails from './details/_requirementInfoDetails.vue';
 import RequirementFilesTabularView from './tabularView/_requirementFilesTabularView.vue';
 import RequirementShortDescriptionDetails from './details/_requirementShortDescriptionDetails.vue';
 import RequirementScopeDetails from './details/_requirementScopeDetails.vue';
-import RequirementNoteDetails from './details/_requirementNoteDetails.vue';
 import RequirementDataMappingsTabularView from './tabularView/_requirementDataMappingTabularView.vue';
 import RequirementStatusTrackingsTabularView from './tabularView/_requirementStatusTrackingTabularView.vue';
 import viewClientMeetingUpdatesView from "src/modules/requirement/components/_clientMeetingUpdatesView.vue";
@@ -407,6 +407,7 @@ import viewClientMeetingUpdatesView from "src/modules/requirement/components/_cl
 const props = defineProps({
   requirementId: String,
   projectId: String,
+  projectModuleId: String,
   taskCount: {
     type: Number,
     default: 0
