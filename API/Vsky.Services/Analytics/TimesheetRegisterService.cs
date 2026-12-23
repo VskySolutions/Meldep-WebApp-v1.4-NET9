@@ -250,8 +250,7 @@ namespace Vsky.Services.Analytics
             {
                 // Convert each stored decimal-hour value into minutes before summing.
                 // This handles values such as 0.33 hours (approximately 20 minutes).
-                var totalMinutes = sheet.Entries.Sum(e =>
-                    decimal.Round(e.Hours * 60m, 0, MidpointRounding.AwayFromZero));
+                var totalMinutes = sheet.Entries.Sum(e => TimesheetRegisterRules.ToMinutes(e.Hours));
 
                 // Convert the total minutes back into decimal hours.
                 cell.Logged = totalMinutes / 60m;

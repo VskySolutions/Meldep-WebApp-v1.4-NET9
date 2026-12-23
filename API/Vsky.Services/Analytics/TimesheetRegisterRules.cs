@@ -109,6 +109,15 @@ namespace Vsky.Services.Analytics
         }
 
         /// <summary>
+        /// A line's stored decimal hours as whole minutes (0.33 h → 20 min). Hours are stored rounded, so totals
+        /// must be summed in minutes: three 20-minute lines are 60 minutes, not 0.99 h.
+        /// </summary>
+        public static decimal ToMinutes(decimal hours)
+        {
+            return decimal.Round(hours * 60m, 0, MidpointRounding.AwayFromZero);
+        }
+
+        /// <summary>
         /// When the running total of hours, taking the lines in the order they were entered, first reached the
         /// expected hours. Null when it never did.
         /// </summary>
@@ -116,11 +125,13 @@ namespace Vsky.Services.Analytics
         {
             if (expected <= 0 || entries == null) return null;
 
-            decimal total = 0;
+            // Same minute precision as the logged total, so the two can never disagree about a completed day.
+            var expectedMinutes = expected * 60m;
+            decimal totalMinutes = 0;
             foreach (var entry in entries.OrderBy(e => e.EnteredAtLocal))
             {
-                total += entry.Hours;
-                if (total >= expected) return entry.EnteredAtLocal;
+                totalMinutes += ToMinutes(entry.Hours);
+                if (totalMinutes >= expectedMinutes) return entry.EnteredAtLocal;
             }
 
             return null;
