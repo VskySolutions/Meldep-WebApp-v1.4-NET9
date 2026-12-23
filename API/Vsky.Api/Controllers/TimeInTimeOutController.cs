@@ -31,7 +31,6 @@ using Vsky.Services.Notifications;
 using Vsky.Services.Sites;
 using Vsky.Services.TestPlans;
 using Vsky.Services.TimeInTimeOuts;
-using Vsky.Services.Timesheets;
 using static System.Net.WebRequestMethods;
 using static System.Runtime.InteropServices.JavaScript.JSType;
 using static Vsky.Api.Models.EmployeeModel;
@@ -59,7 +58,6 @@ namespace Vsky.Api.Controllers
         private readonly ICommonService _commonService;
         private readonly IMovementRegisterServices _movementRegisterService;
         private readonly IMovementRegisterDetailsService _movementRegisterDetailsService;
-        private readonly ITimesheetService _timesheetService;
         #endregion
 
         #region Services Initializations      
@@ -78,8 +76,7 @@ namespace Vsky.Api.Controllers
             ISiteService siteService,
             ICommonService commonService,
             IMovementRegisterServices movementRegisterServices,
-            IMovementRegisterDetailsService movementRegisterDetailsService,
-            ITimesheetService timesheetService
+            IMovementRegisterDetailsService movementRegisterDetailsService
         )
         {
             _globalVariable = globalVariable;
@@ -97,7 +94,6 @@ namespace Vsky.Api.Controllers
             _commonService = commonService;
             _movementRegisterService = movementRegisterServices;
             _movementRegisterDetailsService = movementRegisterDetailsService;
-            _timesheetService = timesheetService;
         }
         #endregion
 
@@ -268,8 +264,9 @@ namespace Vsky.Api.Controllers
         #region Time-in / time-out only mode
         /// <summary>
         /// appsettings.json, "TimeClock:OnlyTimeInTimeOut". True turns the card into plain Time In / Time Out:
-        /// Start Break is hidden on the card and refused here. Ending a break already running stays possible,
-        /// so nobody is left on a break. Default false.
+        /// Start Break is hidden on the card and refused here, and breaks are recorded with the Movement
+        /// Register's Break button. False: Start Break is offered and that button is hidden. Ending a break already
+        /// running stays possible either way, so nobody is left on a break. Default false.
         /// </summary>
         public const string OnlyTimeInTimeOutKey = "TimeClock:OnlyTimeInTimeOut";
 
@@ -303,7 +300,7 @@ namespace Vsky.Api.Controllers
 
         #region GetMyTimeClockStatus
         // Title: GetMyTimeClockStatus
-        // Description: The signed-in employee's current Time In - Out: the state (not started, working, on break, completed), the breaks, the gross, break and working time, and whether today's timesheet is filled. Feeds the Time In - Out card; read again after a refresh or a new login, so an open session or a running break is picked up where it was left.
+        // Description: The signed-in employee's current Time In - Out: the state (not started, working, on break, completed), the breaks, the gross, break and working time. Feeds the Time In - Out card; read again after a refresh or a new login, so an open session or a running break is picked up where it was left.
         [HttpGet("my/status")]
         public async Task<IActionResult> GetMyTimeClockStatus()
         {
@@ -369,7 +366,7 @@ namespace Vsky.Api.Controllers
 
         #region UpdateTimeInTimeOut
         // Title: UpdateTimeInTimeOut
-        // Description: Times the signed-in employee out of their open session. Refused while a break is running (it must be ended first) and while the timesheet of the session's day is not filled. Stores the total hours, total break and actual (working) hours: working = total - breaks, each break measured from its real start and end. Note: an optional message saved with the session.
+        // Description: Times the signed-in employee out of their open session. Refused while a break is running (it must be ended first). Stores the total hours, total break and actual (working) hours: working = total - breaks, each break measured from its real start and end. Note: an optional message saved with the session.
         [HttpPut("{id}")]
         [SiteOwned(typeof(Vsky.Models.TimeInTimeOut))]
         public async Task<IActionResult> UpdateTimeOut(string id, TimeClockTimeOutModel model)
@@ -390,9 +387,8 @@ namespace Vsky.Api.Controllers
                         return BadRequest(new BadRequestError("No time in time out found with the specified id."));
 
                     var breakList = await _timeInTimeOutBreakDetailService.GetBreakInOutByTimeInOutId(entity.Id);
-                    var timesheetFilled = await IsTimesheetFilled(SiteId, EmployeeId, entity);
 
-                    var refusal = TimeClockRules.RefuseTimeOut(entity, EmployeeId, breakList, timesheetFilled, model?.Note);
+                    var refusal = TimeClockRules.RefuseTimeOut(entity, EmployeeId, breakList, model?.Note);
                     if (refusal != null)
                         return BadRequest(refusal);
 
@@ -562,14 +558,6 @@ namespace Vsky.Api.Controllers
             status.WorkedSeconds = summary.WorkedSeconds;
             status.Breaks = summary.Breaks.Select(b => ToBreakModel(b, zone)).ToList();
 
-            // The day's timesheet, read only when the card uses it: while timed in, whether it is filled (it
-            // unlocks Time Out); once timed out, its hours (the attendance summary).
-            if (summary.TimeOutUtc == null)
-                status.TimesheetFilled = await _timesheetService.HasTimesheetForDate(siteId, employeeId, day);
-            else
-                status.TimesheetHoursText = HoursConverter.ConvertDecimalHoursToTime(
-                    await _timesheetService.GetTimesheetHoursForDate(siteId, employeeId, day));
-
             return status;
         }
 
@@ -585,16 +573,6 @@ namespace Vsky.Api.Controllers
                 IsOpen = b.IsOpen,
                 ApproverByName = b.ApproverByName
             };
-        }
-
-        // Whether the timesheet of the session's day (site-local date of its time-in) is filled: a timesheet
-        // with at least one line carrying hours, the same test the rest of the application uses.
-        [NonAction]
-        private async Task<bool> IsTimesheetFilled(string siteId, string employeeId, TimeInTimeOut session)
-        {
-            var timeInUtc = TimeClockRules.TimeInUtcOf(session);
-            if (timeInUtc == null) return false;
-            return await _timesheetService.HasTimesheetForDate(siteId, employeeId, ToSiteTime(timeInUtc.Value, GetSiteTimeZone()).Date);
         }
 
         // The site's time zone, the same way the date and time converters of the API read it.

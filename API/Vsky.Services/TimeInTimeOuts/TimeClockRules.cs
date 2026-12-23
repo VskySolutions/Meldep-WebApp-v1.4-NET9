@@ -95,10 +95,9 @@ namespace Vsky.Services.TimeInTimeOuts
         public const string PermissionByRequired = "Permission By is required.";
         public const string PermissionByInvalid = "Please select Permission By from the list of active employees.";
         public const string EndBreakFirst = "Please end your active break before marking Time Out.";
-        public const string TimesheetRequired = "Please complete your timesheet for today before marking Time Out.";
         public const int NoteMaxLength = 500;
         public const string NoteTooLong = "The time-out note can be at most 500 characters.";
-        public const string BreaksTurnedOff = "Breaks are turned off: only Time In and Time Out are in use.";
+        public const string BreaksTurnedOff = "Breaks are turned off here: record them in the Movement Register.";
 
         #region Instants
         /// <summary>Clock arithmetic is done on whole seconds, so the parts always add up to the total.</summary>
@@ -244,16 +243,14 @@ namespace Vsky.Services.TimeInTimeOuts
         }
 
         /// <summary>
-        /// Time Out needs an open session of the employee's own, no break running, and a filled timesheet for
-        /// the session's day.
+        /// Time Out needs an open session of the employee's own and no break running.
         /// </summary>
-        public static string RefuseTimeOut(TimeInTimeOut session, string employeeId, IEnumerable<TimeInTimeOutBreakDetail> breaks, bool timesheetFilled, string note)
+        public static string RefuseTimeOut(TimeInTimeOut session, string employeeId, IEnumerable<TimeInTimeOutBreakDetail> breaks, string note)
         {
             if (session == null || session.TimeInDate == null) return NotTimedIn;
             if (string.IsNullOrEmpty(employeeId) || session.EmployeeId != employeeId) return NotYourSession;
             if (session.TimeOutDate != null) return AlreadyTimedOut;
             if (OpenBreakOf(breaks) != null) return EndBreakFirst;
-            if (!timesheetFilled) return TimesheetRequired;
             return (note ?? "").Trim().Length > NoteMaxLength ? NoteTooLong : null;
         }
 

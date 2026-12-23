@@ -20,7 +20,7 @@ namespace Vsky.Api.Models
         public bool HasEmployee { get; set; } = true;
         /// <summary>
         /// From appsettings.json ("TimeClock:OnlyTimeInTimeOut"): the card offers Time In and Time Out only,
-        /// with every break action hidden.
+        /// with every break action hidden, and breaks are recorded in the Movement Register.
         /// </summary>
         public bool OnlyTimeInTimeOut { get; set; }
         /// <summary>Still timed in after 16 hours: the time-out was forgotten.</summary>
@@ -39,13 +39,6 @@ namespace Vsky.Api.Models
         public int GrossSeconds { get; set; }
         public int BreakSeconds { get; set; }
         public int WorkedSeconds { get; set; }
-
-        /// <summary>
-        /// The day's timesheet. TimesheetFilled, read while timed in: Time Out is allowed only once it is filled
-        /// (at least one line with hours). TimesheetHoursText, read once timed out: its hours as "HH:mm".
-        /// </summary>
-        public bool TimesheetFilled { get; set; }
-        public string TimesheetHoursText { get; set; }
 
         /// <summary>The reasons the Start Break dialog offers.</summary>
         public List<string> BreakReasons { get; set; } = new List<string>();

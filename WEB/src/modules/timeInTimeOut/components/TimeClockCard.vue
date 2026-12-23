@@ -150,7 +150,7 @@
                     @click="onTimeOut"
                   />
                   <q-tooltip v-if="timeOutBlock" anchor="top middle" self="bottom middle" :delay="300" max-width="280px">
-                    {{ timeOutBlock === "break" ? "End your break first." : "Complete today’s timesheet first." }}
+                    End your break first.
                   </q-tooltip>
                 </div>
               </template>
@@ -160,18 +160,6 @@
 
         <div v-if="message" :class="['time-clock__msg', `time-clock__msg--${message.type}`]" role="status">
           <span>{{ message.text }}</span>
-          <q-btn
-            v-if="message.link"
-            unelevated
-            dense
-            no-caps
-            size="sm"
-            color="primary"
-            icon="o_event_note"
-            label="Go to Timesheet"
-            class="q-px-sm"
-            @click="openTimesheet"
-          />
         </div>
 
         <q-card-section v-if="!breaksOff && status.hasEmployee" class="q-pt-none">
@@ -198,19 +186,6 @@
           </div>
         </q-card-section>
       </template>
-    </q-card>
-
-    <q-card v-if="!loading && isCompleted" flat bordered class="time-clock">
-      <q-card-section class="q-py-sm">
-        <div class="text-subtitle1 text-weight-medium text-primary">Final Attendance Summary</div>
-      </q-card-section>
-      <q-separator />
-      <q-card-section class="time-clock__summary">
-        <div v-for="item in summaryItems" :key="item.label">
-          <div class="record-label">{{ item.label }}</div>
-          <div class="time-clock__value">{{ item.value }}</div>
-        </div>
-      </q-card-section>
     </q-card>
 
     <!-- Start Break: a reason is required; Other asks for the employee's own words. -->
@@ -288,14 +263,13 @@
 
 <script setup>
 // The Time In - Out card: time in, any number of breaks (one at a time, each with its Permission By), time
-// out once every break is ended and today's timesheet is filled, and time in again as often as needed. Only
+// out once every break is ended, and time in again as often as needed. Only
 // the latest Time In and Time Out are shown, and the working hours are theirs alone: latest Time In to its Time
 // Out (or to now) minus its breaks, counting live; earlier ones of the day are not added in. The server owns
 // every figure and every rule (TimeClockRules.cs) and every action
 // answers with the fresh status, so a refresh, a second tab or a new login always shows the day as it really
 // stands. Between answers this card only adds the seconds that have passed to whichever counter is running.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
-import { useRouter } from "vue-router";
 import useVuelidate from "@vuelidate/core";
 import { required, helpers } from "@vuelidate/validators";
 import { useConfirm } from "composables/useConfirm";
@@ -305,14 +279,14 @@ import employeesService from "src/modules/employee/employee.service";
 
 // "changed": a Time In, break or Time Out was saved, so a page showing the same records (the dashboard's
 // Movement Register panel) can read them again at once.
-const emit = defineEmits(["changed"]);
+// "breaks-on-card": whether breaks are taken on this card, so the page can offer its own Break button when not.
+const emit = defineEmits(["changed", "breaks-on-card"]);
 
 const RESYNC_MS = 60000;
 const MAX_SESSION_SECONDS = 24 * 3600 - 1;
 const OTHER = "Other";
 const DEFAULT_REASONS = ["Commute Break", "Walking Break", "Personal Break", OTHER];
 
-const router = useRouter();
 const { confirm } = useConfirm();
 
 const emptyStatus = () => ({
@@ -328,8 +302,6 @@ const emptyStatus = () => ({
   grossSeconds: 0,
   breakSeconds: 0,
   workedSeconds: 0,
-  timesheetFilled: false,
-  timesheetHoursText: "00:00",
   breakReasons: DEFAULT_REASONS,
   breaks: []
 });
@@ -371,7 +343,8 @@ const isNotStarted = computed(() => status.value.state === "NotStarted");
 const isWorking = computed(() => status.value.state === "Working");
 const isOnBreak = computed(() => status.value.state === "OnBreak");
 const isCompleted = computed(() => status.value.state === "Completed");
-// Time-in / time-out only mode (the API's appsettings.json, TimeClock:OnlyTimeInTimeOut).
+// Time-in / time-out only mode (the API's appsettings.json, TimeClock:OnlyTimeInTimeOut): breaks are then
+// recorded in the Movement Register instead of on this card.
 const breaksOff = computed(() => !!status.value.onlyTimeInTimeOut);
 
 // The latest Time In only. Working: total and working time run. On break: total and break run, working time
@@ -416,24 +389,14 @@ const showTimeOutDate = computed(() =>
   !!status.value.timeOutDateText && status.value.timeOutDateText !== status.value.timeInDateText
 );
 
-// Why Time Out cannot be used now: "break" (one is running) or "timesheet" (today's is not filled).
-const timeOutBlock = computed(() => {
-  if (!(isWorking.value || isOnBreak.value)) return "";
-  if (isOnBreak.value) return "break";
-  return status.value.timesheetFilled ? "" : "timesheet";
-});
+// Why Time Out cannot be used now: "break" (one is running).
+const timeOutBlock = computed(() => (isOnBreak.value ? "break" : ""));
 
-// The message line: the last action's message, else the standing Time Out lock while working.
-const message = computed(() => {
-  if (flash.value) return flash.value;
-  if (isWorking.value && !status.value.timesheetFilled) {
-    return { type: "warning", text: "Time Out is locked until today’s timesheet is completed.", link: true };
-  }
-  return null;
-});
+// The message line: the last action's message.
+const message = computed(() => flash.value);
 
-function say (type, text, link = false) {
-  flash.value = { type, text, link };
+function say (type, text) {
+  flash.value = { type, text };
 }
 
 // 04:12:35 for the running counters.
@@ -456,31 +419,11 @@ const reasonOptions = computed(() =>
   (status.value.breakReasons?.length ? status.value.breakReasons : DEFAULT_REASONS).map((reason) => ({ label: reason, value: reason }))
 );
 
-// The latest Time In and Time Out only, with their own figures.
-const summaryItems = computed(() => {
-  const s = status.value;
-  return [
-    { label: "Time In", value: s.timeInText || "—" },
-    { label: "Time Out", value: s.timeOutText || "—" },
-    { label: "Total Time", value: human(s.grossSeconds) },
-    { label: "Total Break", value: human(s.breakSeconds) },
-    { label: "Number of Breaks", value: String(s.breaks.length) },
-    { label: "Net Working Hours", value: human(s.workedSeconds) },
-    { label: "Timesheet Hours", value: `${s.timesheetHoursText || "00:00"} h` }
-  ];
-});
-
 function apply (resp) {
   status.value = { ...emptyStatus(), ...resp, breaks: resp?.breaks || [], breakReasons: resp?.breakReasons?.length ? resp.breakReasons : DEFAULT_REASONS };
   receivedAt.value = Date.now();
   tick.value = receivedAt.value;
-
-  // A "complete your timesheet" message goes stale once the timesheet is filled (say, in another tab), or
-  // once there is nothing to time out of.
-  if (flash.value?.link) {
-    if (isWorking.value && status.value.timesheetFilled) say("success", "Timesheet found. You can now mark Time Out.");
-    else if (!isWorking.value) flash.value = null;
-  }
+  emit("breaks-on-card", !status.value.onlyTimeInTimeOut);
 }
 
 async function refresh (silent = false) {
@@ -514,15 +457,11 @@ async function run (name, action) {
   } catch (error) {
     await refresh(true);
     const text = errorText(error) || "Something went wrong. Please try again.";
-    say("error", text, /timesheet/i.test(text));
+    say("error", text);
     return false;
   } finally {
     busy.value = "";
   }
-}
-
-function openTimesheet () {
-  router.push("/timesheet");
 }
 
 // The first Time In of the day, or Time In Again after a Time Out: either becomes the latest Time In.
@@ -622,8 +561,7 @@ async function onEndBreak () {
 // A click on the disabled Time Out explains what is still missing.
 function onTimeOutBlockedClick () {
   if (busy.value || !timeOutBlock.value) return;
-  if (timeOutBlock.value === "break") say("error", "Please end your active break before marking Time Out.");
-  else say("error", "Please complete your timesheet for today before marking Time Out.", true);
+  say("error", "Please end your active break before marking Time Out.");
 }
 
 async function onTimeOut () {
@@ -652,7 +590,7 @@ let resyncTimer = null;
 onMounted(() => {
   refresh();
   tickTimer = setInterval(() => { tick.value = Date.now(); }, 1000);
-  // Catches a time-in or a break made in another tab, a timesheet just filled, and the day rolling over.
+  // Catches a time-in or a break made in another tab, and the day rolling over.
   resyncTimer = setInterval(() => { if (!busy.value && document.visibilityState === "visible") refresh(true); }, RESYNC_MS);
   document.addEventListener("visibilitychange", onVisible);
 });
@@ -779,11 +717,6 @@ onBeforeUnmount(() => {
 .time-clock__chip--live {
   border-color: #e8a317;
   background: #fdf1dc;
-}
-.time-clock__summary {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: 14px;
 }
 .time-clock__reasons :deep(.q-radio) {
   display: flex;

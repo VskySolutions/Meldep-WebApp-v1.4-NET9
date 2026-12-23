@@ -4,7 +4,7 @@
       <div class="q-card q-gutter-xs q-pa-sm">
         <div class="row">
           <div class="col-12 col-md-8 col-lg-9 col-xxl-9 q-pr-sm">
-            <time-clock-card class="q-mb-sm" @changed="getMovementRegisters(false)" />
+            <time-clock-card class="q-mb-sm" @changed="getMovementRegisters(false)" @breaks-on-card="breaksOnTimeClock = $event" />
             <div v-if="quickLinkRows && quickLinkRows.length > 0" class="card-header with-tools bg-white text-blue-grey-5 q-mb-sm" style="border: 1px solid #1b75ab;">
               <div class="row">
                 <div class="col-3 col-md-2 col-md-2 col-lg-2 bg-primary text-white flex flex-center">
@@ -677,7 +677,7 @@
                 <q-btn v-can
                   icon="o_add"
                   label="Break"
-                  class="bg-indigo-11 text-dark q-ml-sm hidden"
+                  :class="['bg-indigo-11 text-dark q-ml-sm', { hidden: breaksOnTimeClock !== false }]"
                   no-caps
                   @click="onAddBreak()"
                 >
@@ -943,6 +943,8 @@ const loading = ref(true);
 const leaveLoading = ref(false);
 const taskActivityLoading = ref(false);
 const movementRegisterLoading = ref(false);
+// Told by the Time In - Out card; null until it answers, and the Break button stays hidden until then.
+const breaksOnTimeClock = ref(null);
 const movementRegisterRows = ref([]);
 const dailyPlannerRows = ref([]);
 const timesheetRows = ref([]);

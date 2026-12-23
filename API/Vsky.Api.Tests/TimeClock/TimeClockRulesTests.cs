@@ -99,11 +99,10 @@ namespace Vsky.Api.Tests.TimeClock
             var open = new List<TimeInTimeOutBreakDetail> { Break(Nine.AddHours(1), null) };
             var ended = new List<TimeInTimeOutBreakDetail> { Break(Nine.AddHours(1), Nine.AddHours(1).AddMinutes(5)) };
 
-            Assert.Equal(TimeClockRules.EndBreakFirst, TimeClockRules.RefuseTimeOut(Session(Nine), Employee, open, true, null));
-            Assert.Equal(TimeClockRules.TimesheetRequired, TimeClockRules.RefuseTimeOut(Session(Nine), Employee, ended, false, null));
-            Assert.Null(TimeClockRules.RefuseTimeOut(Session(Nine), Employee, ended, true, null));
-            Assert.Equal(TimeClockRules.AlreadyTimedOut, TimeClockRules.RefuseTimeOut(Session(Nine, Nine.AddHours(8)), Employee, ended, true, null));
-            Assert.Equal(TimeClockRules.NotYourSession, TimeClockRules.RefuseTimeOut(Session(Nine), "someone-else", ended, true, null));
+            Assert.Equal(TimeClockRules.EndBreakFirst, TimeClockRules.RefuseTimeOut(Session(Nine), Employee, open, null));
+            Assert.Null(TimeClockRules.RefuseTimeOut(Session(Nine), Employee, ended, null));
+            Assert.Equal(TimeClockRules.AlreadyTimedOut, TimeClockRules.RefuseTimeOut(Session(Nine, Nine.AddHours(8)), Employee, ended, null));
+            Assert.Equal(TimeClockRules.NotYourSession, TimeClockRules.RefuseTimeOut(Session(Nine), "someone-else", ended, null));
         }
 
         [Fact]
