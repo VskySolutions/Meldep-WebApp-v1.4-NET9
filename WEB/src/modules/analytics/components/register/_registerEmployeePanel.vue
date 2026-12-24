@@ -128,7 +128,7 @@ import AppFieldLabel from "components/common/AppFieldLabel.vue";
 import RegisterWeekPicker from "modules/analytics/components/register/_registerWeekPicker.vue";
 import analyticsService from "modules/analytics/analytics.service";
 import { exportCsv } from "composables/useCsvExport";
-import { STATES, fmtHours, fmtHoursAsTime } from "modules/analytics/utils/registerStates";
+import { STATES, fmtHoursAsTime } from "modules/analytics/utils/registerStates";
 import {
   todayIso,
   sundayOf,
@@ -250,8 +250,8 @@ function exportLines () {
       { label: "Module", value: (l) => l.projectModule || "" },
       { label: "Task", value: (l) => l.task || "" },
       { label: "Activity", value: (l) => l.activity || "" },
-      { label: "Hours", value: (l) => fmtHours(l.hours) },
-      { label: "Billable hours", value: (l) => fmtHours(l.billableHours) },
+      { label: "Hours", value: (l) => fmtHoursAsTime(l.hours) },
+      { label: "Billable hours", value: (l) => fmtHoursAsTime(l.billableHours) },
       { label: "Entered at", value: (l) => formatLocalMinute(l.enteredAt) },
       { label: "Approved", value: (l) => (l.isApproved ? "Yes" : "No") },
       { label: "Week status", value: (l) => l.timesheetStatus || "" },

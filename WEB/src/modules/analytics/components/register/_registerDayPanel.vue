@@ -147,7 +147,7 @@ const facts = computed(() => {
   if (working) {
     list.push({ label: "Expected", value: `${fmtHours(c.expected)} h` });
   }
-  list.push({ label: "Logged", value: `${fmtHours(c.logged)} h in ${c.lines || 0} ${c.lines === 1 ? "line" : "lines"}` });
+  list.push({ label: "Logged", value: `${fmtHoursAsTime(c.logged)} h in ${c.lines || 0} ${c.lines === 1 ? "line" : "lines"}` });
   if (working) {
     const { shift, assigned } = shiftOf(c, r);
     list.push({ label: "Shift", value: assigned ? shift : `${shift} (none assigned, default used)` });

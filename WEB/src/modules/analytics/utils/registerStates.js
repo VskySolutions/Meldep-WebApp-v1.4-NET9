@@ -155,7 +155,7 @@ export const TOTAL_COLUMNS = [
     full: "Logged hours",
     desc: "Hours entered in the period across all days, including hours logged on holidays and leave days.",
     cls: "",
-    value: (t) => fmtHours(t.loggedHours)
+    value: (t) => fmtHoursAsTime(t.loggedHours)
   },
   {
     key: "onTime",
@@ -203,9 +203,9 @@ export function cellText (cell) {
     case "OnTime":
     case "Delayed":
     case "Partial":
-      return fmtHours(logged);
+      return fmtHoursAsTime(logged);
     case "Due":
-      return logged > 0 ? fmtHours(logged) : "due";
+      return logged > 0 ? fmtHoursAsTime(logged) : "due";
     case "Pending":
       return "—";
     default:
@@ -217,14 +217,14 @@ export function cellText (cell) {
 export function cellExtra (cell) {
   const state = cell?.state;
   const logged = Number(cell?.logged || 0);
-  if (logged > 0 && (state === "Holiday" || state === "Leave" || state === "Future")) return `+${fmtHours(logged)}`;
+  if (logged > 0 && (state === "Holiday" || state === "Leave" || state === "Future")) return `+${fmtHoursAsTime(logged)}`;
   return "";
 }
 
 /** One sentence that explains the state of this cell, for tooltips and the day panel. */
 export function explainCell (cell, day = null) {
   const expected = fmtHours(cell?.expected);
-  const logged = fmtHours(cell?.logged);
+  const logged = fmtHoursAsTime(cell?.logged);
   switch (cell?.state) {
     case "OnTime":
       return `${logged} h logged; the ${expected} h expected were completed by the cutoff${cell.preFilled ? " (entered before the day started)" : ""}.`;
@@ -277,7 +277,7 @@ export function cellHover (row, day, cell) {
   if (working || logged > 0) {
     const lines = cell.lines ? ` in ${cell.lines} ${cell.lines === 1 ? "line" : "lines"}` : "";
     const expected = working ? ` of ${fmtHours(cell.expected)} h expected` : "";
-    facts.push(`Logged ${fmtHours(logged)} h${lines}${expected}`);
+    facts.push(`Logged ${fmtHoursAsTime(logged)} h${lines}${expected}`);
   }
   if (cell.cutoff && working) {
     const { shift, assigned } = shiftOf(cell, row);
@@ -312,19 +312,19 @@ export function exportCellText (cell) {
   const half = isHalfDay(cell) ? "½ " : "";
   switch (cell.state) {
     case "Holiday":
-      return cell.logged > 0 ? `H (+${fmtHours(cell.logged)})` : "H";
+      return cell.logged > 0 ? `H (+${fmtHoursAsTime(cell.logged)})` : "H";
     case "Leave":
-      return cell.logged > 0 ? `L (+${fmtHours(cell.logged)})` : "L";
+      return cell.logged > 0 ? `L (+${fmtHoursAsTime(cell.logged)})` : "L";
     case "Future":
-      return cell.logged > 0 ? `– (+${fmtHours(cell.logged)})` : "–";
+      return cell.logged > 0 ? `– (+${fmtHoursAsTime(cell.logged)})` : "–";
     case "NotEmployed":
       return "";
     case "Delayed":
-      return `${half}${s.label} ${fmtHours(cell.logged)} (late ${fmtLate(cell.lateMinutes)})`;
+      return `${half}${s.label} ${fmtHoursAsTime(cell.logged)} (late ${fmtLate(cell.lateMinutes)})`;
     case "Pending":
       return `${half}${s.label}`;
     default:
-      return `${half}${s.label} ${fmtHours(cell.logged)}`;
+      return `${half}${s.label} ${fmtHoursAsTime(cell.logged)}`;
   }
 }
 
@@ -373,7 +373,7 @@ function timesheetTiles (summary, rules) {
       key: "expected",
       label: "Expected days",
       value: expected,
-      caption: `${s.employees || 0} employees · ${fmtHours(s.loggedHours)} of ${fmtHours(s.expectedHours)} h logged`,
+      caption: `${s.employees || 0} employees · ${fmtHoursAsTime(s.loggedHours)} of ${fmtHoursAsTime(s.expectedHours)} h logged`,
       icon: "o_event_available",
       colour: "#647a82",
       clickable: false,
