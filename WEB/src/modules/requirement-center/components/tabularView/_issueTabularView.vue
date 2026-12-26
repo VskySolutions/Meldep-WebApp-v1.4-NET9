@@ -69,7 +69,7 @@
         </q-menu>
       </div>
 
-      <div class="row items-center q-gutter-sm">
+      <!-- <div class="row items-center q-gutter-sm">
         <q-btn
           icon="o_open_in_new"
           size="sm"
@@ -81,9 +81,21 @@
               projectId: projectId,
               projectModuleId: projectModuleId,
               requirementId: props.requirementId,
-              statusId: statusId
+              statusIds: statusIds.value
             }
           })"
+        >
+          <q-tooltip>Open Issue List</q-tooltip>
+        </q-btn>
+      </div> -->
+      <div class="row items-center q-gutter-sm">
+        <q-btn
+          icon="o_open_in_new"
+          size="sm"
+          outline
+          class="text-primary q-ml-md"
+          style="padding: 3px 7px; min-height: 30px;"
+          @click="openIssueList"
         >
           <q-tooltip>Open Issue List</q-tooltip>
         </q-btn>
@@ -165,6 +177,7 @@
 import { computed, ref, watch, onMounted } from 'vue';
 import { useAuthStore } from "stores/auth";
 import { notifyError } from 'assets/utils'
+import { useRouter } from "vue-router";
 
 import requirementCenterService from 'src/modules/requirement-center/requirementCenter.service'
 
@@ -204,7 +217,8 @@ const searchLoader = ref(false);
 const showFilter = ref(false);
 const authStore = useAuthStore();
 const siteId = computed(() => authStore.user?.siteId);
-const statusId = ref('');
+const statusIds = ref([]);
+const router = useRouter();
 
 const columns = [
   { name: 'issueNumber', label: 'NUMBER', field: 'issueNumber', align: 'left', sortable: true },
@@ -265,7 +279,12 @@ const getIssuesByRequirementId = async ({ pagination: p }) => {
       statusTextColor: item.status?.color ?? '#000000'
     }))
 
-    statusId.value = rows.value.length ? rows.value[0].statusId : '';
+    // statusId.value = rows.value.length ? rows.value[0].statusId : '';
+    statusIds.value = [...new Set(
+      rows.value
+        .map(item => item.statusId)
+        .filter(id => id && id !== '-')
+    )];
 
     if (resp.length) {
       projectId.value = resp[0].project.id;
@@ -298,6 +317,18 @@ const getIssuesByRequirementId = async ({ pagination: p }) => {
     searchLoader.value = false;
   }
 }
+
+const openIssueList = () => {
+  router.push({
+    path: '/issue',
+    query: {
+      projectId: projectId.value,
+      projectModuleId: projectModuleId.value,
+      requirementId: props.requirementId,
+      statusIds: statusIds.value.join(',')
+    }
+  });
+};
 
 const filteredIssues = computed(() => rows.value);
 

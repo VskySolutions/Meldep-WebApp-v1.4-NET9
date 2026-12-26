@@ -34,6 +34,12 @@
                       {{ model.issueNumber }}
                     </div>
                   </div>
+                  <div class="col-12 col-sm-6 col-md-6">
+                    <div class="q-mb-xs">Status</div>
+                    <div class="text-black">
+                      {{ model.status?.dropDownValue || "-" }}
+                    </div>
+                  </div>
                 </div>
                 <div class="row q-col-gutter-x-md q-mb-md">
                   <div class="col-12">
@@ -189,6 +195,9 @@ const model = ref({
     dropDownValue: ""
   },
   priority: {
+    dropDownValue: ""
+  },
+  status: {
     dropDownValue: ""
   },
   project: {

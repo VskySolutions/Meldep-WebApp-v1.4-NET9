@@ -1511,7 +1511,9 @@ watch(
 // ----------------------------------------------------------------------------------------------------------------
 
 // Get passed statusId from navigation state
-const passedStatusId = window.history.state?.statusId;
+const passedStatusIds = route.query.statusIds
+  ? route.query.statusIds.split(',')
+  : [];
 
 onMounted(async () => {
   tableRef.value.requestServerInteraction();
@@ -1529,8 +1531,8 @@ onMounted(async () => {
   //   search.value.statusIds = issueStatus;
   // }
 
-  if (passedStatusId) {
-    search.value.statusIds = [passedStatusId];
+  if (passedStatusIds.length > 0) {
+    search.value.statusIds = passedStatusIds;
   } else {
     const issueStatus = issueStatusForDropdown.getValuesByLabels([
       "New",

@@ -785,15 +785,25 @@ function getTaskByModuleId (projectId, moduleId, row, rowIndex) {
   }
 }
 
-function getProjectTaskActivityByTaskId(projectId, moduleId, taskId, row, rowIndex) {
+async function getProjectTaskActivityByTaskId(projectId, moduleId, taskId, row, rowIndex) {
+  debugger;
   row.projectActivityId = "";
   if (taskId) {
-    projectTaskActivityNameForDropdownSingleSelectWithRowIndex.load(
+    await projectTaskActivityNameForDropdownSingleSelectWithRowIndex.load(
       rowIndex,
       projectId,
       moduleId,
       taskId
     );
+
+    const activities = projectTaskActivityNameForDropdownSingleSelectWithRowIndex.getByIndex(
+      rowIndex,
+      taskId
+    );
+
+    if (activities?.length === 1) {
+      row.projectActivityId = activities[0].value;
+    }
   }
 }
 
@@ -853,6 +863,7 @@ function getHoursMinutesText(value) {
 
   return [hrText, minText].filter(Boolean).join(" ");
 }
+
 async function onAddTimesheet () {
   timesheetRows.value.push({
     id: uid(),
@@ -875,7 +886,6 @@ const onDeleteTimesheet = (index) => {
     notifyError({ message: "Please add at least one row." });
   }
 };
-
 
 // View status log popup
 const onTaskDescription = (id) => {
